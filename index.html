@@ -213,6 +213,19 @@ button.bit{cursor:pointer}
 .answer-big{font:600 15px var(--mono);overflow-wrap:anywhere}
 
 </style>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-title" content="LEGv8 Lab">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#141f2c" media="(prefers-color-scheme: dark)">
+<style>
+.saved{margin-left:auto;color:var(--ok);background:var(--ok-soft);border-radius:99px;padding:2px 10px;font:600 13.5px var(--ui);white-space:nowrap}
+.saved[hidden]{display:none}
+/* iPhones zoom the whole page when a box with small text is tapped */
+@media (pointer:coarse){input,select,textarea,input.mono,textarea.mono,.regs input,#code{font-size:16px}}
+</style>
 </head>
 <body>
 <header>
@@ -224,6 +237,7 @@ button.bit{cursor:pointer}
     </svg>
     <h1>LEGv8 Lab</h1>
     <span class="by">ECE4206 Microprocessors <span class="who"><span class="sep">· </span>by Abdelrahman Amro</span></span>
+    <span class="saved" id="saved" hidden>✓ Saved for offline use</span>
   </div>
   <nav id="tabs" aria-label="Pages">
     <a href="#simulator">Simulator</a>
@@ -2084,6 +2098,15 @@ done:`;
   show();
 })();
 
+</script>
+<script>
+// keep a copy on this device, then say so
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('sw.js')
+    .then(() => navigator.serviceWorker.ready)
+    .then(() => { document.getElementById('saved').hidden = false; })
+    .catch(() => {});
+}
 </script>
 </body>
 </html>
