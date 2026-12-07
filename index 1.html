@@ -1,0 +1,2089 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LEGv8 Lab</title>
+<meta name="claude:search" content="Interactive LEGv8 study lab for a microprocessors course. Write assembly, step through it on a single-cycle datapath, try gates, memory, flags, the stack and machine code, and read worked answers to Sheet 3 and Sheet 5. A LEGv8 or ARM assembly simulator with a datapath visualizer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;600;700&family=IBM+Plex+Sans:wght@400;600&display=swap">
+<style>
+/* LEGv8 Lab: a bench instrument for one processor. Active paths glow copper, control signals are blue.
+   Layout: tab bar, then each page is a set of working panels. */
+:root{
+  --bg:#eef2f5; --panel:#ffffff; --panel2:#f4f7f9; --ink:#14212e; --muted:#556575; --line:#d2dce5;
+  --trace:#b94c05; --trace-soft:#fcebdc; --ctl:#0a63a8; --ctl-soft:#e0eefa; --wire:#8696a5; --part:#f6f9fb;
+  --ok:#14714a; --ok-soft:#e0f3e9; --warn:#7e4c00; --warn-soft:#fff1d4; --bad:#b3261e; --bad-soft:#fbe7e5;
+  --ui:"Barlow Semi Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0d151f; --panel:#141f2c; --panel2:#192635; --ink:#e6edf5; --muted:#95a8bb; --line:#2a3b4f;
+  --trace:#ff9c4f; --trace-soft:#3b2717; --ctl:#66bdff; --ctl-soft:#12304b; --wire:#62768b; --part:#1b2938;
+  --ok:#5bd79b; --ok-soft:#13342a; --warn:#f2bd57; --warn-soft:#382c13; --bad:#ff827a; --bad-soft:#3d1d1c; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0d151f; --panel:#141f2c; --panel2:#192635; --ink:#e6edf5; --muted:#95a8bb; --line:#2a3b4f;
+  --trace:#ff9c4f; --trace-soft:#3b2717; --ctl:#66bdff; --ctl-soft:#12304b; --wire:#62768b; --part:#1b2938;
+  --ok:#5bd79b; --ok-soft:#13342a; --warn:#f2bd57; --warn-soft:#382c13; --bad:#ff827a; --bad-soft:#3d1d1c; color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.55 var(--body)}
+h1,h2,h3,h4{font-family:var(--ui);line-height:1.2;margin:0;text-wrap:balance}
+h2{font-size:26px;font-weight:700}
+h3{font-size:18px;font-weight:600}
+h4{font-size:15px;font-weight:600;color:var(--muted)}
+p{margin:0 0 8px;max-width:72ch}
+code,kbd,.mono{font-family:var(--mono);font-size:.92em}
+a{color:var(--ctl)}
+[hidden]{display:none!important}
+:focus-visible{outline:2px solid var(--ctl);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+
+header{background:var(--panel);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:12px;padding:12px 16px 4px;max-width:1360px;margin:0 auto;flex-wrap:wrap}
+.brand svg{width:38px;height:38px;flex:none}
+.brand h1{font-size:25px;font-weight:700;letter-spacing:.01em}
+.brand .by{color:var(--muted);font:500 15px var(--ui)}
+nav{display:flex;flex-wrap:wrap;gap:2px;padding:0 12px;max-width:1360px;margin:0 auto}
+nav a{flex:none;padding:9px 11px 8px;text-decoration:none;color:var(--muted);font:600 15px var(--ui);border-bottom:3px solid transparent;white-space:nowrap}
+nav a:hover{color:var(--ink)}
+nav a[aria-current="page"]{color:var(--ink);border-bottom-color:var(--trace)}
+.who{white-space:nowrap}
+@media (max-width:600px){
+  .who{display:block} .who .sep{display:none}
+  nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));padding:0 10px 4px}
+  nav a{padding:5px 2px 3px;font-size:13.5px;line-height:1.25;text-align:center;white-space:normal;min-width:0}
+}
+main{max-width:1360px;margin:0 auto;padding:16px}
+footer{max-width:1360px;margin:0 auto;padding:8px 16px 32px;color:var(--muted);font-size:13px}
+.view>.lead{margin:4px 0 14px}
+.lead h2{margin-bottom:4px}
+.lead p{color:var(--muted)}
+
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;min-width:0}
+.panel>h3{margin-bottom:10px}
+.stack{display:flex;flex-direction:column;gap:14px;min-width:0}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:14px;align-items:start}
+.cols.three{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.row.end{justify-content:space-between}
+
+button,select,input,textarea{font:inherit;color:var(--ink)}
+.btn{font:600 15px var(--ui);padding:6px 14px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);cursor:pointer}
+.btn:hover:not(:disabled){border-color:var(--ctl)}
+.btn.primary{background:var(--trace);border-color:var(--trace);color:#fff}
+:root[data-theme="dark"] .btn.primary{color:#1b1005}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .btn.primary{color:#1b1005}}
+.btn:disabled{opacity:.45;cursor:default}
+.btn.small{font-size:13px;padding:3px 9px}
+.btn[aria-pressed="true"]{background:var(--ctl-soft);border-color:var(--ctl);color:var(--ctl)}
+select,input[type=text],input[type=number]{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 8px;min-width:0}
+input.mono,textarea.mono{font-family:var(--mono);font-size:13.5px}
+label{font:600 14px var(--ui);color:var(--muted);display:inline-flex;gap:6px;align-items:center}
+
+table{border-collapse:collapse;width:100%;font-size:13.5px}
+th,td{border:1px solid var(--line);padding:4px 8px;text-align:left;vertical-align:top}
+th{background:var(--panel2);font:600 13.5px var(--ui)}
+td.mono,td.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+td.num{text-align:center}
+tr.hot td{background:var(--trace-soft)}
+.scroll{overflow-x:auto}
+td.hot,th.hot{background:var(--trace-soft)}
+table.narrow{width:auto;min-width:260px}
+#cc-table td:last-child{white-space:nowrap}
+@media (max-width:480px){th,td{padding:3px 5px;font-size:12.5px}}
+pre{margin:0;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:10px 12px;font:13px/1.55 var(--mono);overflow-x:auto}
+
+.note{border-left:4px solid var(--ctl);background:var(--ctl-soft);padding:8px 12px;border-radius:0 6px 6px 0;font-size:14px}
+.note.fix{border-left-color:var(--warn);background:var(--warn-soft)}
+.note.good{border-left-color:var(--ok);background:var(--ok-soft)}
+.note ul{margin:4px 0 0;padding-left:18px}
+.note b{font-family:var(--ui);font-size:15px}
+
+/* simulator */
+.sim{display:grid;grid-template-columns:minmax(0,390px) minmax(0,1fr);gap:14px;align-items:start}
+@media (max-width:980px){
+  .sim{display:flex;flex-direction:column;align-items:stretch}
+  .sim>.stack{display:contents}
+  .p-program{order:1} .p-diagram{order:2} .p-regs{order:3} .p-fields{order:4} .p-memory{order:5}
+}
+#code{width:100%;min-height:250px;resize:vertical;background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:10px;font:13.5px/1.6 var(--mono);tab-size:4;white-space:pre}
+.listing{max-height:330px;overflow:auto;border:1px solid var(--line);border-radius:6px;background:var(--panel2);font:13px/1.7 var(--mono)}
+.listing div{display:grid;grid-template-columns:58px 86px 1fr;gap:8px;padding:0 8px;border-left:3px solid transparent;white-space:nowrap}
+.listing div span:nth-child(-n+2){color:var(--muted);font-size:12px}
+.listing div.next{background:var(--ctl-soft);border-left-color:var(--ctl)}
+.listing div.done{background:var(--trace-soft);border-left-color:var(--trace)}
+.listing em{font-style:normal;color:var(--muted)}
+.listing.two div{grid-template-columns:58px 1fr}
+.listing.two div span:nth-child(2){color:inherit;font-size:inherit}
+.errors{color:var(--bad);background:var(--bad-soft);border-radius:6px;padding:8px 12px;font-size:14px;margin-top:8px}
+.status{font-size:14px;margin-top:8px;min-height:1.5em}
+.regs{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:6px;overflow:hidden;grid-auto-flow:column;grid-template-rows:repeat(16,auto)}
+.regs button{display:flex;flex-wrap:wrap;align-content:center;justify-content:space-between;gap:0 6px;border:0;background:var(--panel);padding:1px 8px;font:12.5px/1.75 var(--mono);cursor:pointer;min-width:0}
+.regs button b{color:var(--muted);font-weight:600}
+.regs button span{margin-left:auto;white-space:nowrap}
+@media (max-width:420px){.regs button{font-size:11.5px;padding:1px 5px}}
+.regs button.nz span{font-weight:600}
+.regs button.changed{background:var(--trace-soft)}
+.regs input{width:100%;border:0;background:var(--ctl-soft);font:12.5px var(--mono);padding:1px 8px;border-radius:0}
+.flagchips{display:flex;gap:6px}
+.flagchips span{font:600 13px var(--mono);border:1px solid var(--line);border-radius:5px;padding:2px 9px;color:var(--muted)}
+.flagchips span.set{background:var(--trace-soft);border-color:var(--trace);color:var(--trace)}
+.memtable td{font:12.5px var(--mono);white-space:nowrap}
+@media (max-width:600px){.memtable td:nth-child(2){white-space:normal}}
+.swipe{display:none;font-size:13px;color:var(--muted);margin:0 0 6px}
+@media (max-width:820px){.swipe{display:block}}
+input[type=range]{accent-color:var(--trace)}
+
+.phases{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+.narration{min-height:3.2em;margin:8px 0 0}
+.narration .what{font:600 14px var(--mono);display:block;overflow-wrap:anywhere}
+
+/* datapath */
+.dpwrap{overflow-x:auto;min-width:0}
+.dpwrap svg{display:block;width:100%;min-width:760px;height:auto}
+.dpwrap text{fill:var(--ink)}
+.part{fill:var(--part);stroke:var(--ink);stroke-width:1.3}
+.part.live{fill:var(--trace-soft);stroke:var(--trace);stroke-width:2}
+.wire{fill:none;stroke:var(--wire);stroke-width:1.4;stroke-linejoin:round}
+.wire.live{stroke:var(--trace);stroke-width:2.6;stroke-dasharray:9 3;animation:flow .7s linear infinite}
+.wire.ctlwire.live{stroke:var(--ctl)}
+svg.stepping .wire.live:not(.now){animation:none;stroke-dasharray:none;opacity:.5}
+svg.stepping .part.live:not(.now){stroke-width:1.3;opacity:.75}
+@keyframes flow{to{stroke-dashoffset:-12}}
+.dot{fill:var(--wire)} .dot.live{fill:var(--trace)}
+.head-idle{fill:var(--wire)} .head-live{fill:var(--trace)} .head-ctl{fill:var(--ctl)}
+.dpwrap .name{font:600 13px var(--ui)} .dpwrap .name.small{font-size:11px} .dpwrap .ctlname{fill:var(--ctl)}
+.dpwrap .port{font:500 10px var(--ui);fill:var(--muted)}
+.dpwrap .bits{font:9px var(--mono);fill:var(--muted)}
+.dpwrap .val{font:600 10.5px var(--mono);fill:var(--trace);paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round}
+.dpwrap .val.small{font-size:9.5px}
+.dpwrap .tag{font:600 10px var(--mono);fill:var(--ctl);paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round}
+.dpwrap .sig{font:10.5px var(--mono)} .dpwrap .sigv{font:10.5px var(--mono);fill:var(--muted)} .dpwrap .sigv.one{fill:var(--ctl);font-weight:700}
+.dpwrap .flag{font:700 12px var(--mono);fill:var(--muted)} .dpwrap .flag.set{fill:var(--trace);text-decoration:underline}
+
+/* instruction fields */
+.fieldstrip{display:flex;flex-wrap:wrap;gap:2px}
+.fld{flex:var(--w) 1 0;min-width:max-content;border:1px solid var(--line);border-radius:5px;text-align:center;padding:3px 5px;background:var(--panel2)}
+.fld code{display:block;font-size:13px;letter-spacing:.02em}
+.fld small{display:block;font:600 12px var(--ui);color:var(--muted)}
+.fld i{display:block;font:normal 600 12px var(--mono)}
+@media (max-width:480px){.fld{padding:2px 3px} .fld code{font-size:11px;letter-spacing:0} .fld small,.fld i{font-size:10.5px} .rng{display:block} .rng .sep{display:none}}
+.fld.op{background:var(--ctl-soft)} .fld.imm{background:var(--trace-soft)} .fld.reg{background:var(--ok-soft)}
+
+/* week tools */
+.toggle{font:700 15px var(--mono);min-width:42px;padding:5px 10px;border:1px solid var(--line);border-radius:6px;background:var(--panel2);cursor:pointer}
+.toggle[aria-pressed="true"]{background:var(--trace);border-color:var(--trace);color:var(--panel)}
+.gates{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.gate-card{border:1px solid var(--line);border-radius:6px;padding:6px 8px;text-align:center}
+.gate-card svg{width:112px;height:48px;display:block;margin:0 auto}
+.gate-card b{font:600 14px var(--ui)}
+.lamp{display:inline-block;width:16px;height:16px;border-radius:50%;border:2px solid var(--wire);vertical-align:-3px}
+.lamp.on{background:var(--trace);border-color:var(--trace)}
+.bitgrid{font:13px var(--mono);border-collapse:collapse;width:auto}
+.bitgrid td,.bitgrid th{border:0;padding:2px 3px;text-align:center;background:none}
+.bitgrid th{text-align:right;padding-right:10px;color:var(--muted);font:600 13px var(--ui);white-space:nowrap}
+.bitgrid .nib{padding-left:9px}
+.bit{display:inline-block;width:18px;line-height:22px;border-radius:4px;background:var(--panel2);border:1px solid var(--line);font:600 13px var(--mono);padding:0;color:var(--muted)}
+.bit.on{background:var(--trace-soft);border-color:var(--trace);color:var(--trace)}
+button.bit{cursor:pointer}
+@media (max-width:480px){.bitgrid{font-size:11px} .bitgrid td{padding:2px 1px} .bitgrid .nib{padding-left:5px} .bitgrid th{padding-right:5px} .bit{width:14px;font-size:11px}}
+.membar{display:flex;gap:4px;overflow-x:auto;padding-bottom:4px}
+.cell{flex:1 0 62px;border:1px solid var(--line);border-radius:5px;text-align:center;padding:4px;font:13px var(--mono);background:var(--panel2)}
+.cell small{display:block;color:var(--muted);font:600 12px var(--ui)}
+.cell.hot{background:var(--trace-soft);border-color:var(--trace)}
+.regmap{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+.regmap span{font:600 12px var(--mono);text-align:center;border-radius:5px;padding:5px 0;border:1px solid var(--line)}
+.r-arg{background:var(--trace-soft)} .r-tmp{background:var(--panel2)} .r-sav{background:var(--ok-soft)} .r-spc{background:var(--ctl-soft)}
+.legend{display:flex;flex-wrap:wrap;gap:10px;font-size:13px;margin-top:8px}
+.legend span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid var(--line);margin-right:5px;vertical-align:-1px;background:var(--c)}
+.slots{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:6px;overflow:hidden;font:13px var(--mono)}
+.slot{display:grid;grid-template-columns:auto 1fr auto;gap:8px;padding:5px 10px;border-bottom:1px solid var(--line)}
+.slot:last-child{border-bottom:0}
+.slot.used{background:var(--trace-soft)}
+.slot .sp{color:var(--ctl);font-weight:700;text-align:right}
+
+/* sheets */
+.q{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:12px}
+.q h3{margin-bottom:6px}
+.q details{margin-top:8px}
+.q summary{cursor:pointer;font:600 15px var(--ui);color:var(--ctl)}
+.q details>*+*{margin-top:8px}
+.q pre+p{margin-top:8px}
+.answer-big{font:600 15px var(--mono);overflow-wrap:anywhere}
+
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 40 40" aria-hidden="true">
+      <g stroke="var(--muted)" stroke-width="2"><path d="M14 3v6M20 3v6M26 3v6M14 31v6M20 31v6M26 31v6M3 14h6M3 20h6M3 26h6M31 14h6M31 20h6M31 26h6"/></g>
+      <rect x="9" y="9" width="22" height="22" rx="3" fill="var(--panel2)" stroke="var(--ink)" stroke-width="2"/>
+      <path d="M14 26V20h6v-6h6" fill="none" stroke="var(--trace)" stroke-width="2.6"/>
+    </svg>
+    <h1>LEGv8 Lab</h1>
+    <span class="by">ECE4206 Microprocessors <span class="who"><span class="sep">· </span>by Abdelrahman Amro</span></span>
+  </div>
+  <nav id="tabs" aria-label="Pages">
+    <a href="#simulator">Simulator</a>
+    <a href="#week2">W2 Logic</a>
+    <a href="#week3">W3 Memory</a>
+    <a href="#week4">W4–5 Branches</a>
+    <a href="#week6">W6 Procedures</a>
+    <a href="#week8">W8 Machine code</a>
+    <a href="#week9">W9–11 Datapath</a>
+    <a href="#sheet3">Sheet 3</a>
+    <a href="#sheet5">Sheet 5</a>
+  </nav>
+</header>
+<main>
+
+<!-- ============================================================ simulator -->
+<section class="view" id="view-simulator">
+  <div class="sim">
+    <div class="stack">
+      <div class="panel p-program">
+        <div class="row end" style="margin-bottom:8px"><h3>Program</h3><select id="example" aria-label="Load an example"></select></div>
+        <textarea id="code" spellcheck="false" aria-label="LEGv8 program"></textarea>
+        <div id="listing" class="listing" hidden></div>
+        <div class="row" style="margin-top:8px">
+          <button class="btn primary" id="b-step">Step</button>
+          <button class="btn" id="b-back">Back</button>
+          <button class="btn" id="b-run">Run</button>
+          <button class="btn" id="b-reset">Reset</button>
+        </div>
+        <div class="row end" style="margin-top:8px">
+          <label>Run speed <select id="speed"><option value="650">Slow</option><option value="140">Fast</option><option value="0">Instant</option></select></label>
+          <button class="btn small" id="b-edit">Edit code</button>
+        </div>
+        <div id="errors" class="errors" role="alert" hidden></div>
+        <div id="status" class="status" role="status"></div>
+      </div>
+      <div class="panel p-regs">
+        <div class="row end" style="margin-bottom:8px">
+          <h3>Registers</h3>
+          <div class="flagchips" id="flags" aria-label="Flags"></div>
+          <button class="btn small" id="b-radix" title="Switch between hex and decimal">Decimal</button>
+        </div>
+        <div class="regs" id="regs"></div>
+        <p style="font-size:13px;color:var(--muted);margin:8px 0 0">Click a register to type a start value.</p>
+      </div>
+    </div>
+    <div class="stack">
+      <div class="panel p-diagram">
+        <div class="phases" id="sim-phases"></div>
+        <p class="swipe">Swipe the diagram sideways to see all of it.</p>
+        <div class="dpwrap" id="sim-dp"></div>
+        <p class="narration" id="sim-narration"></p>
+      </div>
+      <div class="panel p-fields"><h3 id="sim-fields-title">Machine code</h3><div id="sim-fields" class="fieldstrip"></div></div>
+      <div class="panel p-memory"><h3>Data memory and stack</h3><div class="scroll" id="sim-mem"></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ week 2 -->
+<section class="view" id="view-week2" hidden>
+  <div class="lead"><h2>From gates to instructions</h2><p>Flip the switches. Every block on the datapath page is built from these parts.</p></div>
+  <div class="cols">
+    <div class="panel">
+      <h3>Logic gates</h3>
+      <div class="row" style="margin-bottom:10px"><label>A <button class="toggle" id="g-a" aria-pressed="false">0</button></label><label>B <button class="toggle" id="g-b" aria-pressed="false">0</button></label></div>
+      <div class="gates" id="gates"></div>
+      <p class="note" style="margin-top:10px">NAND and NOR are <b>universal</b>: you can build every other gate using only NAND gates, or only NOR gates.</p>
+    </div>
+    <div class="panel">
+      <h3>Multiplexer and decoder</h3>
+      <div class="row" style="margin-bottom:10px"><label>S1 <button class="toggle" id="s1" aria-pressed="false">0</button></label><label>S0 <button class="toggle" id="s0" aria-pressed="false">0</button></label></div>
+      <h4>4-to-1 mux: four inputs, one output</h4>
+      <div class="row" id="mux-in" style="margin:6px 0"></div>
+      <p id="mux-out"></p>
+      <h4 style="margin-top:12px">2-to-4 decoder: exactly one output is 1</h4>
+      <div class="row" id="dec-out" style="margin:6px 0"></div>
+      <p style="font-size:13.5px;color:var(--muted)">In a processor, a decoder picks which register to write and a mux picks which value moves on.</p>
+    </div>
+    <div class="panel">
+      <h3>8-bit adder and subtractor</h3>
+      <div class="row" style="margin-bottom:10px">
+        <label>A <input type="number" id="add-a" value="100" min="-128" max="255" style="width:84px"></label>
+        <label>B <input type="number" id="add-b" value="58" min="-128" max="255" style="width:84px"></label>
+        <button class="btn" id="add-op" aria-pressed="false">Subtract</button>
+      </div>
+      <div class="scroll"><table class="bitgrid" id="add-grid"></table></div>
+      <div class="flagchips" id="add-flags" style="margin:10px 0"></div>
+      <p id="add-text"></p>
+      <p style="font-size:13.5px;color:var(--muted)">Each column is a full adder. Subtraction uses the same adder: invert B and set the first carry to 1 (two's complement).</p>
+    </div>
+    <div class="panel">
+      <h3>Register file</h3>
+      <div class="row">
+        <label>Write register <select id="rf-w"><option>R0</option><option selected>R1</option><option>R2</option><option>R3</option></select></label>
+        <label>Data <input type="number" id="rf-d" value="42" min="0" max="255" style="width:80px"></label>
+        <button class="btn" id="rf-we" aria-pressed="true">RegWrite 1</button>
+        <button class="btn primary" id="rf-clk">Clock tick</button>
+      </div>
+      <div class="membar" id="rf-regs" style="margin:10px 0"></div>
+      <div class="row">
+        <label>Read port 1 <select id="rf-a"><option>R0</option><option selected>R1</option><option>R2</option><option>R3</option></select></label>
+        <label>Read port 2 <select id="rf-b"><option>R0</option><option>R1</option><option selected>R2</option><option>R3</option></select></label>
+      </div>
+      <p id="rf-text" style="margin-top:8px"></p>
+      <p style="font-size:13.5px;color:var(--muted)">Each bit is a flip-flop: it keeps its value until the next clock edge. A register is a row of flip-flops that share one clock.</p>
+    </div>
+  </div>
+  <div class="panel" style="margin-top:14px">
+    <h3>Inside the processor</h3>
+    <div class="scroll"><table>
+      <tr><th>Part</th><th>Job</th></tr>
+      <tr><td>Program counter (PC)</td><td>Holds the address of the instruction to fetch.</td></tr>
+      <tr><td>Instruction register (IR)</td><td>Holds the instruction that is being executed.</td></tr>
+      <tr><td>Control unit</td><td>Decodes the opcode and sets the control signals.</td></tr>
+      <tr><td>Register file</td><td>Small, fast storage. LEGv8 has 32 registers of 64 bits.</td></tr>
+      <tr><td>ALU</td><td>Does arithmetic and logic, and reports flags such as Zero.</td></tr>
+      <tr><td>Address, data and control buses</td><td>The address bus says where, the data bus carries the value, the control bus says read or write.</td></tr>
+    </table></div>
+    <div class="row" style="margin-top:10px"><button class="btn primary" data-run="w2-fde">Watch fetch, decode and execute</button></div>
+  </div>
+</section>
+
+<!-- ============================================================ week 3 -->
+<section class="view" id="view-week3" hidden>
+  <div class="lead"><h2>Registers, memory and arithmetic</h2><p>Arithmetic works only on registers. To use a value in memory you load it first, then store the result.</p></div>
+  <div class="cols">
+    <div class="panel">
+      <h3>The 32 registers</h3>
+      <div class="regmap" id="regmap"></div>
+      <div class="legend">
+        <span style="--c:var(--trace-soft)">X0–X7 arguments and results</span><span style="--c:var(--panel2)">X9–X15 temporaries</span>
+        <span style="--c:var(--ok-soft)">X19–X27 saved</span><span style="--c:var(--ctl-soft)">special: IP0, IP1, SP, FP, LR, XZR</span>
+      </div>
+      <p style="margin-top:10px">X8 holds the address for a large result, and X18 is kept for the platform. XZR always reads 0.</p>
+    </div>
+    <div class="panel">
+      <h3>Memory counts bytes</h3>
+      <p>A doubleword is 8 bytes, so neighbouring doublewords are 8 addresses apart.</p>
+      <div class="membar">
+        <div class="cell"><small>address 0</small>1</div><div class="cell"><small>address 8</small>101</div><div class="cell"><small>address 16</small>10</div><div class="cell"><small>address 24</small>100</div>
+      </div>
+      <h4 style="margin-top:12px">Find an array element</h4>
+      <div class="row" style="margin:6px 0"><label>Index i <input type="range" id="arr-i" min="0" max="40" value="8"></label><span class="mono" id="arr-n"></span></div>
+      <div class="membar" id="arr-cells"></div>
+      <pre id="arr-code" style="margin-top:8px"></pre>
+      <p id="arr-note" style="margin-top:8px"></p>
+    </div>
+  </div>
+  <h3 style="margin:18px 0 8px">From C to LEGv8</h3>
+  <div class="cols three">
+    <div class="panel"><p class="mono">f = (g + h) − (i + j);</p><pre>ADD X9, X20, X21
+ADD X10, X22, X23
+SUB X19, X9, X10</pre><div class="row" style="margin-top:8px"><button class="btn small" data-run="w3-expr">Run</button></div></div>
+    <div class="panel"><p class="mono">A[12] = h + A[8];</p><pre>LDUR X9, [X22, #64]
+ADD  X9, X21, X9
+STUR X9, [X22, #96]</pre><div class="row" style="margin-top:8px"><button class="btn small" data-run="w3-array">Run</button></div></div>
+    <div class="panel"><p class="mono">f = f + 4;</p><pre>ADDI X22, X22, #4</pre><div class="row" style="margin-top:8px"><button class="btn small" data-run="w3-addi">Run</button></div></div>
+  </div>
+  <p class="note" style="margin-top:14px">Design ideas behind these instructions: simplicity favours regularity, smaller is faster, and good design needs good compromises.</p>
+</section>
+
+<!-- ============================================================ week 4 and 5 -->
+<section class="view" id="view-week4" hidden>
+  <div class="lead"><h2>Logic operations and decisions</h2><p>Work on single bits, then use flags to choose what runs next.</p></div>
+  <div class="stack">
+    <div class="panel">
+      <h3>Bit lab</h3>
+      <div class="row" style="margin-bottom:10px">
+        <label>X10 <input type="text" class="mono" id="bit-a" value="0xDC0" style="width:170px"></label>
+        <label>X11 <input type="text" class="mono" id="bit-b" value="0x3C00" style="width:170px"></label>
+        <label>Operation <select id="bit-op"><option>AND</option><option>ORR</option><option>EOR</option><option>NOT</option><option>LSL</option><option>LSR</option></select></label>
+        <label>Shift <input type="number" id="bit-sh" value="4" min="0" max="63" style="width:70px"></label>
+      </div>
+      <div class="scroll"><table class="bitgrid" id="bit-grid"></table></div>
+      <p id="bit-text" class="answer-big" style="margin-top:8px"></p>
+      <p style="font-size:13.5px;color:var(--muted)">Click any bit to flip it. The lowest 16 bits are shown. The values start as the ones in the slides.</p>
+    </div>
+    <div class="panel">
+      <h3>Flags and conditional branches</h3>
+      <div class="row" style="margin-bottom:10px">
+        <label>a <input type="text" class="mono" id="cc-a" value="3" style="width:200px"></label>
+        <label>b <input type="text" class="mono" id="cc-b" value="5" style="width:200px"></label>
+        <span class="mono">SUBS XZR, a, b</span>
+        <div class="flagchips" id="cc-flags"></div>
+      </div>
+      <p id="cc-text"></p>
+      <div class="scroll"><table id="cc-table"></table></div>
+    </div>
+    <div class="cols three">
+      <div class="panel">
+        <h3>if / else</h3>
+        <p class="mono">if (i == j) f = g + h; else f = g − h;</p>
+        <pre>      SUB  X9, X22, X23
+      CBNZ X9, Else
+      ADD  X19, X20, X21
+      B    Exit
+Else: SUB  X19, X20, X21
+Exit:</pre>
+        <div class="row" style="margin-top:8px"><button class="btn small" data-run="w4-ifelse">Run</button></div>
+      </div>
+      <div class="panel">
+        <h3>while loop</h3>
+        <p class="mono">while (save[i] == k) i += 1;</p>
+        <pre>Loop: LSL  X10, X22, #3
+      ADD  X10, X10, X25
+      LDUR X9, [X10, #0]
+      SUB  X11, X9, X24
+      CBNZ X11, Exit
+      ADDI X22, X22, #1
+      B    Loop
+Exit:</pre>
+        <div class="row" style="margin-top:8px"><button class="btn small" data-run="w4-while">Run</button></div>
+      </div>
+      <div class="panel">
+        <h3>if (a &gt; b)</h3>
+        <p class="mono">if (a &gt; b) a += 1;</p>
+        <pre>      SUBS X9, X22, X23
+      B.LE Exit
+      ADDI X22, X22, #1
+Exit:</pre>
+        <div class="row" style="margin-top:8px"><button class="btn small" data-run="w4-gt">Run</button></div>
+      </div>
+    </div>
+    <div class="note fix"><b>Check these in your slides</b>
+      <ul>
+        <li>In the if/else example, the <code>Else</code> line must write <code>X19</code> (that is f), not <code>X9</code>.</li>
+        <li>There is no <code>B.LTE</code>. "Less than or equal" is <code>B.LE</code>.</li>
+        <li>The instructions are written <code>ORR</code> and <code>ORRI</code>, not OR and ORI.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ week 6 -->
+<section class="view" id="view-week6" hidden>
+  <div class="lead"><h2>Procedures and the stack</h2><p><code>BL</code> jumps to a procedure and saves the return address in <code>LR</code> (X30). <code>BR LR</code> comes back.</p></div>
+  <div class="cols">
+    <div class="panel">
+      <h3>leaf_example</h3>
+      <p class="mono">f = (g + h) − (i + j), with g, h, i, j in X0–X3</p>
+      <div id="st-code" class="listing two" style="max-height:420px"></div>
+      <div class="row" style="margin-top:8px">
+        <button class="btn primary" id="st-step">Step</button>
+        <button class="btn" id="st-back">Back</button>
+        <button class="btn" id="st-reset">Reset</button>
+      </div>
+      <p id="st-text" class="status"></p>
+    </div>
+    <div class="stack">
+      <div class="panel">
+        <h3>The stack grows down</h3>
+        <div class="slots" id="st-stack"></div>
+      </div>
+      <div class="panel">
+        <h3>Registers</h3>
+        <div class="membar" id="st-regs" style="flex-wrap:wrap"></div>
+      </div>
+      <div class="panel">
+        <h3>Steps of a call</h3>
+        <ol style="margin:0;padding-left:20px">
+          <li>Put the arguments in registers (X0–X7).</li>
+          <li>Transfer control with <code>BL</code>.</li>
+          <li>Make room on the stack for what the procedure needs.</li>
+          <li>Do the work.</li>
+          <li>Put the result in X0 and restore the saved registers.</li>
+          <li>Return with <code>BR LR</code>.</li>
+        </ol>
+      </div>
+    </div>
+  </div>
+  <div class="panel" style="margin-top:14px">
+    <h3>Extra: a procedure that calls itself</h3>
+    <p>A procedure that makes another call must save <code>LR</code> on the stack first, or it loses its way back. Run a recursive factorial of 5 and watch the stack grow.</p>
+    <button class="btn small" data-run="w6-fact">Run factorial</button>
+  </div>
+  <div class="note fix" style="margin-top:14px"><b>Check this in your slides</b><ul><li>One line says to save <code>$s0</code>. That is MIPS notation. In this example the saved register is <code>X19</code>.</li></ul></div>
+</section>
+
+<!-- ============================================================ week 8 -->
+<section class="view" id="view-week8" hidden>
+  <div class="lead"><h2>Instructions are 32-bit numbers</h2><p>Type an instruction to see its fields, or type a number to see which instruction it is.</p></div>
+  <div class="stack">
+    <div class="panel">
+      <h3>Assembly to machine code</h3>
+      <div class="row" style="margin-bottom:10px"><input type="text" class="mono" id="enc-in" value="ADD X9, X20, X21" style="flex:1 1 260px" aria-label="Instruction to encode"><span class="answer-big" id="enc-hex"></span></div>
+      <div class="fieldstrip" id="enc-fields"></div>
+      <p id="enc-msg" style="margin:8px 0 0"></p>
+    </div>
+    <div class="panel">
+      <h3>Machine code to assembly</h3>
+      <div class="row" style="margin-bottom:10px"><input type="text" class="mono" id="dec-in" value="0xF8014062" style="flex:1 1 260px" aria-label="Hex or binary number to decode"><span class="answer-big" id="dec-text"></span></div>
+      <div class="fieldstrip" id="dec-fields"></div>
+      <p style="font-size:13.5px;color:var(--muted);margin:8px 0 0">Type hex (0x…) or 32 bits (spaces are fine). For branches write the offset as a number, such as <code>CBZ X1, #3</code>.</p>
+    </div>
+    <div class="panel">
+      <h3>The formats</h3>
+      <div class="scroll"><table>
+        <tr><th>Format</th><th>Fields, from bit 31 down</th><th>Examples</th></tr>
+        <tr><td>R</td><td class="mono">opcode 11 · Rm 5 · shamt 6 · Rn 5 · Rd 5</td><td class="mono">ADD, SUB, AND, ORR, LSL</td></tr>
+        <tr><td>I</td><td class="mono">opcode 10 · immediate 12 · Rn 5 · Rd 5</td><td class="mono">ADDI, SUBI, ANDI</td></tr>
+        <tr><td>D</td><td class="mono">opcode 11 · address 9 · op2 2 · Rn 5 · Rt 5</td><td class="mono">LDUR, STUR</td></tr>
+        <tr><td>B</td><td class="mono">opcode 6 · address 26</td><td class="mono">B, BL</td></tr>
+        <tr><td>CB</td><td class="mono">opcode 8 · address 19 · Rt (or condition) 5</td><td class="mono">CBZ, CBNZ, B.cond</td></tr>
+        <tr><td>IW</td><td class="mono">opcode 9 · LSL/16 2 · immediate 16 · Rd 5</td><td class="mono">MOVZ, MOVK</td></tr>
+      </table></div>
+      <p style="margin-top:8px">Branch addresses are counted in instructions from the branch itself: new PC = PC + 4 × offset.</p>
+    </div>
+    <div class="panel">
+      <h3>Slide examples</h3>
+      <div class="row"><button class="btn small" data-run="w8-add">ADD X9, X20, X21</button><button class="btn small" data-run="w8-array">A[30] = h + A[30] + 1</button><button class="btn small" data-run="w8-lsl">LSL X11, X19, #4</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ weeks 9 to 11 -->
+<section class="view" id="view-week9" hidden>
+  <div class="lead"><h2>Single-cycle datapath and control</h2><p>Pick an instruction and walk through the five steps. Blue values are control signals; copper values are data.</p></div>
+  <div class="stack">
+    <div class="panel">
+      <div class="row" style="margin-bottom:8px"><label>Instruction <select id="dp-pick"></select></label><span class="mono" id="dp-start" style="color:var(--muted)"></span></div>
+      <div class="phases" id="dp-phases"></div>
+      <p class="swipe">Swipe the diagram sideways to see all of it.</p>
+      <div class="dpwrap" id="dp-dp"></div>
+      <p class="narration" id="dp-narration"></p>
+    </div>
+    <div class="panel">
+      <h3>Break a wire</h3>
+      <p>A chip defect can leave a control wire stuck at 0. Choose one and compare the result with a good chip.</p>
+      <div class="row" style="margin-bottom:8px"><label>Stuck at 0 <select id="fault"><option value="">none</option><option>Reg2Loc</option><option>ALUSrc</option><option>MemtoReg</option><option>RegWrite</option><option>MemRead</option><option>MemWrite</option><option>Branch</option></select></label></div>
+      <div id="fault-out"></div>
+    </div>
+    <div class="stack">
+      <div class="panel"><h3>Main control</h3><div class="scroll"><table id="ctl-table"></table></div><p style="font-size:13.5px;color:var(--muted);margin-top:8px">X means "don't care". The table covers the four classes in the slides.</p></div>
+      <div class="panel"><h3>ALU control</h3><div class="scroll"><table id="alu-table"></table></div><p style="font-size:13.5px;color:var(--muted);margin-top:8px">The ALU control unit reads ALUOp and the opcode field, and gives 4 output bits.</p></div>
+    </div>
+    <div class="note fix"><b>Check these in your week 11 slides</b>
+      <ul>
+        <li>Slides 9 and 11 say the branch adder uses PC + 4. In LEGv8 the offset is added to the address of the branch itself (PC), as slides 10 and 12 show. Ask your TA which one the exam expects.</li>
+        <li>Slides 9 and 16 say a branch makes the ALU subtract. CBZ has only one register: the ALU passes it through (0111) and checks Zero.</li>
+        <li>Slide 15: ALUSrc = 1 does not pick "the lower 16 bits". It picks the sign-extended offset or immediate (9 bits for LDUR and STUR).</li>
+        <li>Slide 17: the opcode field values 100000, 100010 and so on are from MIPS. LEGv8 uses 11-bit opcodes (ADD is 10001011000).</li>
+        <li>Slide 18: the CB opcode is 8 bits, so it is bits 31–24, not 31–26.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ============================================================ sheet 3 -->
+<section class="view" id="view-sheet3" hidden>
+  <div class="lead"><h2>Sheet 3: instructions and bits</h2><p>Try each question before you open the answer. Answers were checked by running them; where the printed solution has a mistake, it says so.</p></div>
+  <div class="row" style="margin-bottom:10px"><button class="btn small" data-open="sheet3">Open all answers</button></div>
+
+  <article class="q"><h3>Q1. Give the fields of each instruction</h3>
+    <pre>ADDI X9, X6, #8
+ADD  X10, X6, XZR
+STUR X10, [X9, #0]
+LDUR X9, [X9, #0]
+ADD  X0, X9, X10</pre>
+    <details><summary>Answer</summary>
+      <div class="fieldstrip" data-fields="ADDI X9, X6, #8"></div><div class="fieldstrip" data-fields="ADD X10, X6, XZR"></div><div class="fieldstrip" data-fields="STUR X10, [X9, #0]"></div><div class="fieldstrip" data-fields="LDUR X9, [X9, #0]"></div><div class="fieldstrip" data-fields="ADD X0, X9, X10"></div>
+      <div class="note fix"><b>In the printed solution</b><ul><li>The STUR and LDUR bit strings leave out the 2-bit op2 field (00), so they have only 30 bits.</li><li>In the last ADD, the decimal list swaps Rm and Rd. It should read Rm = X10, Rn = X9, Rd = X0. The binary line is correct.</li></ul></div>
+      <button class="btn small" data-run="s3-q1">Run in simulator</button>
+    </details>
+  </article>
+
+  <article class="q"><h3>Q2. Which instruction is this?</h3>
+    <p class="mono">1000 1011 0000 0000 0000 0000 0000 0000</p>
+    <details><summary>Answer</summary>
+      <p>The top 11 bits are 10001011000 = 1112, the opcode of ADD. R-format: <code>ADD X0, X0, X0</code></p>
+      <div class="fieldstrip" data-fields="ADD X0, X0, X0"></div>
+    </details>
+  </article>
+
+  <article class="q"><h3>Q3. Give the format and the hex code</h3>
+    <p class="mono">STUR X9, [X10, #32]</p>
+    <details><summary>Answer</summary>
+      <p>D-format: <code>0xF8020149</code></p>
+      <div class="fieldstrip" data-fields="STUR X9, [X10, #32]"></div>
+      <div class="note fix"><b>In the printed solution</b><ul><li>The opcode of STUR is 1984, not 1112.</li><li>The address field for 32 is 000100000, not 0 1001 0010, and the long binary line does not match the hex. The hex value itself is right.</li></ul></div>
+    </details>
+  </article>
+
+  <article class="q"><h3>Q4. Build the instruction from its fields</h3>
+    <p class="mono">op = 0x658, Rm = 13, Rn = 15, Rd = 17, shamt = 0</p>
+    <details><summary>Answer</summary>
+      <p>0x658 = 1624 = SUB, R-format: <code>SUB X17, X15, X13</code> = <code>0xCB0D01F1</code></p>
+      <div class="fieldstrip" data-fields="SUB X17, X15, X13"></div>
+    </details>
+  </article>
+
+  <article class="q"><h3>Q5. Build the instruction from its fields</h3>
+    <p class="mono">op = 0x7C2, Rn = 12, Rt = 3, constant = 4</p>
+    <details><summary>Answer</summary>
+      <p>0x7C2 = 1986 = LDUR, D-format: <code>LDUR X3, [X12, #4]</code> = <code>0xF8404183</code></p>
+      <div class="fieldstrip" data-fields="LDUR X3, [X12, #4]"></div>
+      <div class="note fix"><b>In the printed solution</b><ul><li>The table heading says STUR; this is LDUR.</li><li>The final binary line is wrong. The correct 32 bits are 11111000010 000000100 00 01100 00011.</li></ul></div>
+    </details>
+  </article>
+
+  <article class="q"><h3>Q6. What is X12 afterwards?</h3>
+    <p class="mono">X10 = 0x00000000AAAAAAAA, X11 = 0x1234567812345678</p>
+    <div class="cols">
+      <div><h4>a)</h4><pre>LSL X12, X10, #4
+ORR X12, X12, X11</pre></div>
+      <div><h4>b)</h4><pre>LSL X12, X11, #4</pre></div>
+      <div><h4>c)</h4><pre>LSR X12, X10, #3
+ANDI X12, X12, #0xFEF</pre></div>
+    </div>
+    <details><summary>Answer</summary>
+      <p class="answer-big">a) 0x1234567ABABEFEF8</p>
+      <p class="answer-big">b) 0x2345678123456780</p>
+      <p class="answer-big">c) 0x0000000000000545</p>
+      <p>The printed answers are all correct.</p>
+      <div class="row"><button class="btn small" data-run="s3-q6a">Run a)</button><button class="btn small" data-run="s3-q6b">Run b)</button><button class="btn small" data-run="s3-q6c">Run c)</button></div>
+    </details>
+  </article>
+
+  <article class="q"><h3>Q7. Copy a bit field</h3>
+    <p>Take bits 16 down to 11 of X10 and put them in bits 31 down to 26 of X11. No other bit of X10 or X11 may change. Use as few instructions as you can, and test with X10 = 0 and X11 = all ones.</p>
+    <details><summary>Answer</summary>
+      <p>Six instructions are enough. The trick is to XOR the old field with the new one, keep only those 6 bits, and XOR them back into X11.</p>
+      <pre>LSR  X12, X10, #11    // new field is now in bits 5..0
+LSR  X13, X11, #26    // old field is now in bits 5..0
+EOR  X12, X12, X13    // 1 where they differ
+ANDI X12, X12, #0x3F  // keep 6 bits
+LSL  X12, X12, #26    // move to bits 31..26
+EOR  X11, X11, X12    // flip only the different bits</pre>
+      <p>With X10 = 0 and X11 all ones, X11 becomes <code>0xFFFFFFFF03FFFFFF</code>.</p>
+      <div class="note"><b>About the printed solution</b><ul><li>Its seven instructions give the right result. The version above does the same job in six.</li></ul></div>
+      <div class="row"><button class="btn small" data-run="s3-q7">Run the 6-instruction version</button><button class="btn small" data-run="s3-q7sheet">Run the sheet's version</button></div>
+    </details>
+  </article>
+
+  <article class="q"><h3>Q8. Make a NOT instruction</h3>
+    <p class="mono">NOT X10, X11</p>
+    <details><summary>Answer</summary>
+      <pre>SUBI X9, XZR, #1     // X9 = all ones
+EOR  X10, X11, X9</pre>
+      <p><code>EORI X10, X11, #0xFFF</code> is not enough: it flips only the lowest 12 bits.</p>
+      <button class="btn small" data-run="s3-q8">Run in simulator</button>
+    </details>
+  </article>
+
+  <article class="q"><h3>Q9. Translate to LEGv8</h3>
+    <p class="mono">A = C[0] &lt;&lt; 4;   // A is in X11, the base of C is in X13</p>
+    <details><summary>Answer</summary>
+      <pre>LDUR X11, [X13, #0]
+LSL  X11, X11, #4</pre>
+      <button class="btn small" data-run="s3-q9">Run in simulator</button>
+    </details>
+  </article>
+</section>
+
+<!-- ============================================================ sheet 5 -->
+<section class="view" id="view-sheet5" hidden>
+  <div class="lead"><h2>Sheet 5: the datapath</h2><p>These match textbook exercises 4.1, 4.3, 4.4 and 4.5. The questions are shortened here, so keep your sheet beside you for the figures.</p></div>
+  <div class="row" style="margin-bottom:10px"><button class="btn small" data-open="sheet5">Open all answers</button></div>
+
+  <article class="q"><h3>4.1 AND Rd, Rn, Rm</h3>
+    <p>1) Control signal values? 2) Which blocks do useful work? 3) Which outputs are not used?</p>
+    <details><summary>Answer</summary>
+      <table class="narrow"><tr><th>Signal</th><th>Value</th></tr><tr><td>RegWrite</td><td class="num">1</td></tr><tr><td>ALUSrc</td><td class="num">0</td></tr><tr><td>ALU operation</td><td class="num">AND (0000)</td></tr><tr><td>MemWrite</td><td class="num">0</td></tr><tr><td>MemRead</td><td class="num">0</td></tr><tr><td>MemtoReg</td><td class="num">0</td></tr></table>
+      <p>Useful: the register file, the ALUSrc mux, the ALU and the MemtoReg mux. The sign-extend unit produces an output that nobody uses, and data memory is neither read nor written. In the full figure, the branch adder's result is also ignored.</p>
+      <button class="btn small" data-run="s5-and">Show on the datapath</button>
+    </details>
+  </article>
+
+  <article class="q"><h3>4.3 Instruction mix</h3>
+    <div class="scroll"><table><tr><th>R-type</th><th>I-type</th><th>LDUR</th><th>STUR</th><th>CBZ</th><th>B</th></tr><tr><td class="num">24%</td><td class="num">28%</td><td class="num">25%</td><td class="num">10%</td><td class="num">11%</td><td class="num">2%</td></tr></table></div>
+    <p style="margin-top:8px">What fraction uses 1) data memory, 2) instruction memory, 3) sign-extend? 4) What does sign-extend do when it is not needed?</p>
+    <details><summary>Answer</summary>
+      <p>1) Loads and stores: 25 + 10 = <b>35%</b>.</p>
+      <p>2) Every instruction is fetched: <b>100%</b>.</p>
+      <p>3) Everything except R-type: 28 + 25 + 10 + 11 + 2 = <b>76%</b>.</p>
+      <p>4) It still produces an output every cycle. The output is simply ignored.</p>
+    </details>
+  </article>
+
+  <article class="q"><h3>4.4 Stuck-at-0 faults</h3>
+    <p>Which instructions fail if 1) MemtoReg, 2) ALUSrc, 3) Reg2Loc is stuck at 0?</p>
+    <details><summary>Answer</summary>
+      <p>1) Only loads. They are the only instructions that need MemtoReg = 1.</p>
+      <p>2) I-type instructions, loads and stores, because they need the immediate at the ALU.</p>
+      <p>3) STUR and CBZ (and CBNZ), because they must read register Rt from bits 4–0.</p>
+      <div class="note fix"><b>In the printed solution</b><ul><li>Part 1 says the other instructions have MemtoReg "1 or don't care". It should be "0 or don't care": R-type and I-type use 0. The conclusion (only loads fail) is right.</li></ul></div>
+      <button class="btn small" data-goto="week9">Try a broken wire</button>
+    </details>
+  </article>
+
+  <article class="q"><h3>4.5 Follow the word 0xF8014062</h3>
+    <p>Decode it, then give: 1) sign-extend and shift-left-2 outputs, 2) ALU control inputs, 3) the new PC, 4) every mux, 5) the inputs of the ALU and both adders, 6) the inputs of the register file.</p>
+    <details><summary>Answer</summary>
+      <div class="fieldstrip" data-fields="STUR X2, [X3, #20]"></div>
+      <p><b>1)</b> Sign-extend: 20 = <code>0x0000000000000014</code>. Shift left 2: 80 = <code>0x0000000000000050</code>. The shifted value is only for branches; a STUR ignores it. The memory address is X3 + 20.</p>
+      <p><b>2)</b> The inputs are ALUOp = <code>00</code> and the opcode field <code>11111000000</code>. (<code>0010</code>, add, is the output.)</p>
+      <p><b>3)</b> PC + 4: from PC, through the +4 adder and input 0 of the branch mux, back to PC.</p>
+      <p><b>4)</b></p>
+      <div class="scroll"><table>
+        <tr><th>Mux (select)</th><th>Input 0</th><th>Input 1</th><th>Output</th></tr>
+        <tr><td>Reg2Loc (1)</td><td class="mono">bits 20–16 = 1</td><td class="mono">bits 4–0 = 2</td><td class="mono">2</td></tr>
+        <tr><td>ALUSrc (1)</td><td class="mono">Reg[X2]</td><td class="mono">20</td><td class="mono">20</td></tr>
+        <tr><td>MemtoReg (X)</td><td class="mono">Reg[X3] + 20</td><td class="mono">memory data (not read)</td><td>not used</td></tr>
+        <tr><td>Branch / PCSrc (0)</td><td class="mono">PC + 4</td><td class="mono">PC + 0x50</td><td class="mono">PC + 4</td></tr>
+      </table></div>
+      <p><b>5)</b> ALU: Reg[X3] and 20. First adder: PC and 4. Branch adder: PC and 0x50.</p>
+      <p><b>6)</b> Read register 1 = 3, read register 2 = 2, write register = 2 and write data = the mux output (both ignored), RegWrite = 0.</p>
+      <div class="note fix"><b>In the printed solution</b><ul><li>Part 1 says the shifted value helps to find the memory address. It does not.</li><li>Part 2 puts 0010 next to ALUOp. 0010 is the output; the second input is the opcode field.</li><li>The branch mux input is written as 0x0A, and the branch adder inputs as (PC + 4) and 0x28. They should be PC + 0x50, and PC and 0x50.</li></ul></div>
+      <button class="btn small" data-run="s5-stur">Show on the datapath</button>
+    </details>
+  </article>
+
+  <article class="q"><h3>One register file, one ALU</h3>
+    <p>How do you build one datapath for both R-type and memory instructions?</p>
+    <details><summary>Answer</summary>
+      <p>Add two multiplexers. One at the ALU's second input chooses between a register (R-type) and the sign-extended offset (load, store). One at the register file's write data chooses between the ALU result (R-type) and memory data (load).</p>
+      <div class="row"><button class="btn small" data-run="w9-add">Show ADD</button><button class="btn small" data-run="w9-ldur">Show LDUR</button></div>
+    </details>
+  </article>
+
+  <article class="q"><h3>Last question: the word 0x00C6BA23</h3>
+    <p>Give 1) ALU control inputs, 2) the new PC, 3) every mux, 4) the ALU and adder inputs, 5) the register file inputs.</p>
+    <div class="note fix"><b>This word is not LEGv8</b><ul><li>Its LEGv8 opcode bits match no instruction. Read as RISC-V it is <code>sd x12, 20(x13)</code>, so the question seems to come from the RISC-V edition of the textbook.</li><li>The same instruction in LEGv8 is <code>STUR X12, [X13, #20]</code> = <code>0xF80141AC</code>. Check with your TA that this is what the question means.</li></ul></div>
+    <details><summary>Answer for STUR X12, [X13, #20]</summary>
+      <div class="fieldstrip" data-fields="STUR X12, [X13, #20]"></div>
+      <p><b>1)</b> ALUOp = <code>00</code>, opcode field <code>11111000000</code> (output 0010, add).</p>
+      <p><b>2)</b> PC + 4, through input 0 of the branch mux.</p>
+      <p><b>3)</b> Reg2Loc = 1: inputs 1 and 12, output 12. ALUSrc = 1: Reg[X12] and 20, output 20. MemtoReg = X: output not used. PCSrc = 0: PC + 4 and PC + 0x50, output PC + 4.</p>
+      <p><b>4)</b> ALU: Reg[X13] and 20. First adder: PC and 4. Branch adder: PC and 0x50.</p>
+      <p><b>5)</b> Read register 1 = 13, read register 2 = 12, write register = 12 (ignored), RegWrite = 0.</p>
+      <button class="btn small" data-run="s5-last">Show on the datapath</button>
+    </details>
+  </article>
+</section>
+
+</main>
+<footer>
+  <p>LEGv8 Lab, made by Abdelrahman Amro Muneer Ahmed for ECE4206. LEGv8 is the teaching subset of Armv8 used by Patterson and Hennessy (ARM edition). This is an independent study site, not an Arm or textbook product.</p>
+  <p>Like the Arm simulator, memory here is big-endian. SP must be a multiple of 8 when used as an address (real Armv8 hardware asks for 16).</p>
+</footer>
+<script>
+/* LEGv8 engine: assembler, 32-bit encoder/decoder, single-cycle executor. Original code for LEGv8 Lab. */
+const LEG = (function () {
+  'use strict';
+
+  const TEXT_BASE = 0x400000n;
+  const HEAP_BASE = 0x10000000n;
+  const SP_INIT = 0x7ffffffff0n;
+  const U64 = v => BigInt.asUintN(64, v);
+  const S64 = v => BigInt.asIntN(64, v);
+
+  const OPS = {
+    ADD: { f: 'R', op: 1112 }, ADDS: { f: 'R', op: 1368 }, SUB: { f: 'R', op: 1624 }, SUBS: { f: 'R', op: 1880 },
+    AND: { f: 'R', op: 1104 }, ANDS: { f: 'R', op: 1872 }, ORR: { f: 'R', op: 1360 }, EOR: { f: 'R', op: 1616 },
+    LSL: { f: 'R', op: 1691, shift: true }, LSR: { f: 'R', op: 1690, shift: true }, BR: { f: 'R', op: 1712 },
+    ADDI: { f: 'I', op: 580 }, ADDIS: { f: 'I', op: 708 }, SUBI: { f: 'I', op: 836 }, SUBIS: { f: 'I', op: 964 },
+    ANDI: { f: 'I', op: 584 }, ANDIS: { f: 'I', op: 968 }, ORRI: { f: 'I', op: 712 }, EORI: { f: 'I', op: 840 },
+    LDUR: { f: 'D', op: 1986, size: 8, load: true }, STUR: { f: 'D', op: 1984, size: 8 },
+    LDURSW: { f: 'D', op: 1476, size: 4, load: true, signed: true }, STURW: { f: 'D', op: 1472, size: 4 },
+    LDURH: { f: 'D', op: 962, size: 2, load: true }, STURH: { f: 'D', op: 960, size: 2 },
+    LDURB: { f: 'D', op: 450, size: 1, load: true }, STURB: { f: 'D', op: 448, size: 1 },
+    LDXR: { f: 'D', op: 1602, size: 8, load: true, excl: true }, STXR: { f: 'D', op: 1600, size: 8, excl: true },
+    MOVZ: { f: 'IW', op: 421 }, MOVK: { f: 'IW', op: 485 },
+    CBZ: { f: 'CB', op: 180 }, CBNZ: { f: 'CB', op: 181 },
+    B: { f: 'B', op: 5 }, BL: { f: 'B', op: 37 }
+  };
+  const CONDS = ['EQ', 'NE', 'HS', 'LO', 'MI', 'PL', 'VS', 'VC', 'HI', 'LS', 'GE', 'LT', 'GT', 'LE'];
+  CONDS.forEach((c, i) => { OPS['B.' + c] = { f: 'CB', op: 84, cond: i }; });
+  const OPBITS = { R: 11, I: 10, D: 11, B: 6, CB: 8, IW: 9 };
+  const HINTS = {
+    'B.LTE': 'LEGv8 writes this B.LE', 'B.GTE': 'LEGv8 writes this B.GE', 'OR': 'LEGv8 writes this ORR',
+    'ORI': 'LEGv8 writes this ORRI', 'XOR': 'LEGv8 writes this EOR', 'LD': 'use LDUR', 'ST': 'use STUR'
+  };
+
+  function parseReg(tok) {
+    const t = tok.trim().toUpperCase();
+    const alias = { XZR: 31, SP: 28, FP: 29, LR: 30, IP0: 16, IP1: 17 };
+    if (t in alias) return alias[t];
+    const m = /^X(\d{1,2})$/.exec(t);
+    return m && +m[1] <= 31 ? +m[1] : null;
+  }
+  const regName = r => r === 31 ? 'XZR' : r === 28 ? 'SP' : r === 29 ? 'FP' : r === 30 ? 'LR' : 'X' + r;
+
+  function parseImm(tok) {
+    const m = /^#?\s*(-)?\s*(0x[0-9a-f]+|0b[01]+|\d+)$/i.exec(String(tok).trim());
+    if (!m) return null;
+    const v = BigInt(m[2]);
+    return m[1] ? -v : v;
+  }
+
+  /* ---------------------------------------------------------------- assembler */
+  function assemble(source) {
+    const errors = [], program = [], labels = new Map();
+    const clean = source.replace(/\/\*[\s\S]*?\*\//g, s => s.replace(/[^\n]/g, ' '));
+    const pending = [];
+    clean.split('\n').forEach((raw, li) => {
+      let s = raw.replace(/(\/\/|;).*$/, '').trim();
+      let m;
+      while ((m = /^([A-Za-z_][A-Za-z0-9_]*)\s*:\s*/.exec(s))) {
+        if (labels.has(m[1])) errors.push({ line: li, msg: `The label "${m[1]}" is used twice.` });
+        labels.set(m[1], pending.length);
+        s = s.slice(m[0].length);
+      }
+      if (s) pending.push({ s, li });
+    });
+    pending.forEach(({ s, li }, index) => {
+      try { program.push(parseLine(s, index, labels, li)); }
+      catch (e) { errors.push({ line: li, msg: e.message }); }
+    });
+    if (!errors.length) program.forEach((ins, i) => { ins.word = encode(ins, i); });
+    return { program, labels, errors };
+  }
+
+  function parseLine(s, index, labels, line) {
+    const m = /^([A-Za-z]+(?:\.[A-Za-z]+)?)\s*(.*)$/.exec(s);
+    if (!m) throw new Error(`Cannot read "${s}".`);
+    let mn = m[1].toUpperCase();
+    let rest = m[2].trim();
+    const original = mn;
+
+    let mem = null;
+    const bracket = /\[([^\]]*)\]\s*$/.exec(rest);
+    if (bracket) {
+      mem = bracket[1].split(',').map(x => x.trim());
+      rest = rest.slice(0, bracket.index).replace(/,\s*$/, '');
+    }
+    const a = rest ? rest.split(',').map(x => x.trim()) : [];
+
+    const need = n => { if (a.length !== n) throw new Error(`${original} needs ${n} operand${n === 1 ? '' : 's'}${mem ? ' before the [ ]' : ''}.`); };
+    const reg = t => { const r = parseReg(t || ''); if (r === null) throw new Error(`"${t}" is not a register.`); return r; };
+    const imm = (t, lo, hi, what) => {
+      const v = parseImm(t || '');
+      if (v === null) throw new Error(`"${t}" is not a number.`);
+      if (v < BigInt(lo) || v > BigInt(hi)) throw new Error(`${what} must be from ${lo} to ${hi} (you wrote ${v}).`);
+      return v;
+    };
+    const target = (t, bits) => {
+      if (t === undefined) throw new Error(`${original} needs a label.`);
+      let off;
+      if (labels.has(t)) off = labels.get(t) - index;
+      else {
+        const v = parseImm(t);
+        if (v === null) throw new Error(`There is no label "${t}".`);
+        off = Number(v);
+      }
+      if (off < -(2 ** (bits - 1)) || off >= 2 ** (bits - 1)) throw new Error('The branch is too far.');
+      return { imm: BigInt(off), label: t };
+    };
+
+    // pseudo-instructions
+    if (mn === 'CMP') { need(2); mn = 'SUBS'; a.unshift('XZR'); }
+    else if (mn === 'CMPI') { need(2); mn = 'SUBIS'; a.unshift('XZR'); }
+    else if (mn === 'MOV') { need(2); mn = 'ORR'; a.splice(1, 0, 'XZR'); }
+
+    const info = OPS[mn];
+    if (!info) throw new Error(HINTS[mn] ? `"${original}" is not an instruction: ${HINTS[mn]}.` : `"${original}" is not an instruction this lab knows.`);
+    if (mem && info.f !== 'D') throw new Error(`${original} does not use [ ].`);
+    const ins = { mn, f: info.f, line, rd: 0, rn: 0, rm: 0, imm: 0n, shamt: 0, label: null };
+
+    if (info.f === 'R') {
+      if (mn === 'BR') { need(1); ins.rn = reg(a[0]); }
+      else if (info.shift) { need(3); ins.rd = reg(a[0]); ins.rn = reg(a[1]); ins.shamt = Number(imm(a[2], 0, 63, 'The shift amount')); }
+      else { need(3); ins.rd = reg(a[0]); ins.rn = reg(a[1]); ins.rm = reg(a[2]); }
+    } else if (info.f === 'I') {
+      need(3); ins.rd = reg(a[0]); ins.rn = reg(a[1]);
+      if (parseReg(a[2]) !== null) throw new Error(`${original} needs a number as its last operand. Use ${mn.replace(/I(S?)$/, '$1')} for three registers.`);
+      ins.imm = imm(a[2], 0, 4095, 'The immediate');
+    } else if (info.f === 'D') {
+      if (!mem) throw new Error(`${original} needs an address like [X1, #8].`);
+      if (mn === 'STXR') { need(2); ins.rd = reg(a[0]); ins.rm = reg(a[1]); }
+      else { need(1); ins.rd = reg(a[0]); }
+      ins.rn = reg(mem[0]);
+      ins.imm = mem[1] === undefined ? 0n : imm(mem[1], -256, 255, 'The offset');
+      if (info.excl && ins.imm !== 0n) throw new Error(`${original} only allows offset 0.`);
+    } else if (info.f === 'IW') {
+      if (a.length !== 2 && a.length !== 3) throw new Error(`${original} is written like ${original} X1, #5, LSL #16.`);
+      ins.rd = reg(a[0]);
+      ins.imm = imm(a[1], 0, 65535, 'The immediate');
+      if (a[2] !== undefined) {
+        const sh = /^LSL\s*(.+)$/i.exec(a[2]);
+        const v = sh ? parseImm(sh[1]) : null;
+        if (v === null || ![0n, 16n, 32n, 48n].includes(v)) throw new Error('The shift must be LSL #0, #16, #32 or #48.');
+        ins.shamt = Number(v);
+      }
+    } else if (info.f === 'B') {
+      need(1); Object.assign(ins, target(a[0], 26));
+    } else if (info.cond !== undefined) {
+      need(1); ins.rd = info.cond; Object.assign(ins, target(a[0], 19));
+    } else {
+      need(2); ins.rd = reg(a[0]); Object.assign(ins, target(a[1], 19));
+    }
+    ins.text = formatText(ins);
+    return ins;
+  }
+
+  function formatText(ins) {
+    const { mn, f } = ins;
+    const t = ins.label !== null ? ins.label : '#' + ins.imm;
+    if (mn === 'BR') return `BR ${regName(ins.rn)}`;
+    if (f === 'R') return OPS[mn].shift ? `${mn} ${regName(ins.rd)}, ${regName(ins.rn)}, #${ins.shamt}` : `${mn} ${regName(ins.rd)}, ${regName(ins.rn)}, ${regName(ins.rm)}`;
+    if (f === 'I') return `${mn} ${regName(ins.rd)}, ${regName(ins.rn)}, #${ins.imm}`;
+    if (mn === 'STXR') return `STXR ${regName(ins.rd)}, ${regName(ins.rm)}, [${regName(ins.rn)}]`;
+    if (f === 'D') return `${mn} ${regName(ins.rd)}, [${regName(ins.rn)}, #${ins.imm}]`;
+    if (f === 'IW') return `${mn} ${regName(ins.rd)}, #${ins.imm}, LSL #${ins.shamt}`;
+    if (f === 'B') return `${mn} ${t}`;
+    if (OPS[mn].cond !== undefined) return `${mn} ${t}`;
+    return `${mn} ${regName(ins.rd)}, ${t}`;
+  }
+
+  /* ---------------------------------------------------------------- machine code */
+  function encode(ins) {
+    const { op } = OPS[ins.mn];
+    const n = Number(ins.imm);
+    let w;
+    switch (ins.f) {
+      case 'R': w = (op << 21) | (ins.rm << 16) | (ins.shamt << 10) | (ins.rn << 5) | ins.rd; break;
+      case 'I': w = (op << 22) | (n << 10) | (ins.rn << 5) | ins.rd; break;
+      case 'D': w = (op << 21) | (ins.mn === 'STXR' ? ins.rm << 16 : (n & 0x1ff) << 12) | (ins.rn << 5) | ins.rd; break;
+      case 'IW': w = (op << 23) | ((ins.shamt / 16) << 21) | (n << 5) | ins.rd; break;
+      case 'B': w = (op << 26) | (n & 0x3ffffff); break;
+      default: w = (op << 24) | ((n & 0x7ffff) << 5) | ins.rd;
+    }
+    return w >>> 0;
+  }
+
+  const sext = (v, bits) => (v >= 2 ** (bits - 1) ? v - 2 ** bits : v);
+
+  function decode(word) {
+    const w = word >>> 0;
+    const find = (value, formats) => Object.keys(OPS).find(k => formats.includes(OPS[k].f) && OPS[k].op === value);
+    let mn;
+    const ins = { rd: w & 31, rn: (w >>> 5) & 31, rm: 0, imm: 0n, shamt: 0, label: null, word: w };
+    if ((mn = find(w >>> 21, ['R', 'D']))) {
+      ins.f = OPS[mn].f;
+      if (ins.f === 'R') { ins.rm = (w >>> 16) & 31; ins.shamt = (w >>> 10) & 63; }
+      else if (mn === 'STXR') ins.rm = (w >>> 16) & 31;
+      else ins.imm = BigInt(sext((w >>> 12) & 0x1ff, 9));
+    } else if ((mn = find(w >>> 22, ['I']))) { ins.f = 'I'; ins.imm = BigInt((w >>> 10) & 0xfff); }
+    else if ((mn = find(w >>> 23, ['IW']))) { ins.f = 'IW'; ins.imm = BigInt((w >>> 5) & 0xffff); ins.shamt = ((w >>> 21) & 3) * 16; ins.rn = 0; }
+    else if (w >>> 24 === 180 || w >>> 24 === 181) { mn = w >>> 24 === 180 ? 'CBZ' : 'CBNZ'; ins.f = 'CB'; ins.imm = BigInt(sext((w >>> 5) & 0x7ffff, 19)); ins.rn = 0; }
+    else if (w >>> 24 === 84 && (w & 31) < 14) { mn = 'B.' + CONDS[w & 31]; ins.f = 'CB'; ins.imm = BigInt(sext((w >>> 5) & 0x7ffff, 19)); ins.rn = 0; }
+    else if (w >>> 26 === 5 || w >>> 26 === 37) { mn = w >>> 26 === 5 ? 'B' : 'BL'; ins.f = 'B'; ins.imm = BigInt(sext(w & 0x3ffffff, 26)); ins.rn = 0; ins.rd = 0; }
+    else return null;
+    ins.mn = mn;
+    ins.text = formatText(ins);
+    return ins;
+  }
+
+  /* Bit fields of an instruction, most significant first. */
+  function fields(ins) {
+    const w = (ins.word ?? encode(ins)) >>> 0;
+    const bits = w.toString(2).padStart(32, '0');
+    const spec = ins.mn === 'STXR' ? [['opcode', 11], ['Rs', 5], ['zeros', 6], ['Rn', 5], ['Rt', 5]] : {
+      R: [['opcode', 11], ['Rm', 5], ['shamt', 6], ['Rn', 5], ['Rd', 5]],
+      I: [['opcode', 10], ['immediate', 12], ['Rn', 5], ['Rd', 5]],
+      D: [['opcode', 11], ['address', 9], ['op2', 2], ['Rn', 5], ['Rt', 5]],
+      B: [['opcode', 6], ['address', 26]],
+      CB: [['opcode', 8], ['address', 19], [OPS[ins.mn].cond !== undefined ? 'cond' : 'Rt', 5]],
+      IW: [['opcode', 9], ['LSL/16', 2], ['immediate', 16], ['Rd', 5]]
+    }[ins.f];
+    let at = 0;
+    return spec.map(([name, len]) => {
+      const b = bits.slice(at, at + len);
+      const hi = 31 - at; at += len;
+      let value = parseInt(b, 2);
+      if (name === 'address') value = sext(value, len);
+      return { name, bits: b, value, hi, lo: hi - len + 1 };
+    });
+  }
+
+  const hex32 = w => '0x' + (w >>> 0).toString(16).toUpperCase().padStart(8, '0');
+  const hex64 = v => '0x' + U64(v).toString(16).toUpperCase().padStart(16, '0');
+  const short = v => {
+    const s = S64(v);
+    if (s > -100000n && s < 100000n) return s.toString();
+    return '0x' + U64(v).toString(16).toUpperCase();
+  };
+
+  /* ---------------------------------------------------------------- flags */
+  const addFlags = (a, b, r) => ({ N: r >> 63n === 1n, Z: r === 0n, C: U64(a) + U64(b) > U64(-1n), V: S64(a) + S64(b) !== S64(r) });
+  const subFlags = (a, b, r) => ({ N: r >> 63n === 1n, Z: r === 0n, C: U64(a) >= U64(b), V: S64(a) - S64(b) !== S64(r) });
+  const logicFlags = r => ({ N: r >> 63n === 1n, Z: r === 0n, C: false, V: false });
+  function condHolds(i, f) {
+    const t = [f.Z, !f.Z, f.C, !f.C, f.N, !f.N, f.V, !f.V, f.C && !f.Z, !(f.C && !f.Z), f.N === f.V, f.N !== f.V, !f.Z && f.N === f.V, !(!f.Z && f.N === f.V)];
+    return t[i];
+  }
+
+  /* ---------------------------------------------------------------- control unit */
+  function controlSignals(ins) {
+    const s = { Reg2Loc: 'X', ALUSrc: 0, MemtoReg: 0, RegWrite: 0, MemRead: 0, MemWrite: 0, Branch: 0, Uncondbranch: 0, ALUOp: 'XX', FlagWrite: 0, FlagBranch: 0 };
+    const set = o => Object.assign(s, o);
+    const mn = ins.mn, f = ins.f;
+    if (mn === 'BR') set({ Reg2Loc: 'X', ALUSrc: 'X', MemtoReg: 'X' });
+    else if (f === 'R') set({ Reg2Loc: OPS[mn].shift ? 'X' : 0, ALUSrc: OPS[mn].shift ? 1 : 0, RegWrite: 1, ALUOp: '10' });
+    else if (f === 'I') set({ ALUSrc: 1, RegWrite: 1, ALUOp: '10' });
+    else if (f === 'IW') set({ ALUSrc: 1, RegWrite: 1, ALUOp: '10' });
+    else if (f === 'D' && OPS[mn].load) set({ ALUSrc: 1, MemtoReg: 1, RegWrite: 1, MemRead: 1, ALUOp: '00' });
+    else if (f === 'D') set({ Reg2Loc: 1, ALUSrc: 1, MemtoReg: 'X', MemWrite: 1, ALUOp: '00', RegWrite: mn === 'STXR' ? 1 : 0 });
+    else if (f === 'B') set({ ALUSrc: 'X', MemtoReg: 'X', Uncondbranch: 1, RegWrite: mn === 'BL' ? 1 : 0 });
+    else if (OPS[mn].cond !== undefined) set({ ALUSrc: 'X', MemtoReg: 'X', FlagBranch: 1 });
+    else set({ Reg2Loc: 1, MemtoReg: 'X', Branch: 1, ALUOp: '01' });
+    if (/^(ADD|SUB|AND)I?S$/.test(mn)) s.FlagWrite = 1;
+    return s;
+  }
+
+  function aluControl(ins) {
+    const base = ins.mn.replace(/I?S$|I$/, '');
+    if (ins.f === 'D') return { code: '0010', name: 'add' };
+    if (ins.mn === 'CBZ' || ins.mn === 'CBNZ') return { code: '0111', name: 'pass input b' };
+    if (ins.mn === 'B' || ins.mn === 'BL' || ins.mn === 'BR' || OPS[ins.mn].cond !== undefined) return { code: 'XXXX', name: 'not used' };
+    if (base === 'ADD') return { code: '0010', name: 'add' };
+    if (base === 'SUB') return { code: '0110', name: 'subtract' };
+    if (base === 'AND') return { code: '0000', name: 'AND' };
+    if (base === 'ORR') return { code: '0001', name: 'OR' };
+    const extra = { EOR: 'exclusive OR', LSL: 'shift left', LSR: 'shift right', MOVZ: 'pass immediate', MOVK: 'insert immediate' };
+    return { code: 'extra', name: extra[base] || extra[ins.mn] };
+  }
+
+  /* ---------------------------------------------------------------- machine */
+  class Machine {
+    constructor(program, init) {
+      this.program = program;
+      this.init = init || {};
+      this.reset();
+    }
+    reset() {
+      this.regs = new Array(32).fill(0n);
+      this.regs[28] = SP_INIT;
+      this.mem = new Map();
+      this.flags = { N: false, Z: false, C: false, V: false };
+      this.index = 0;
+      this.steps = 0;
+      this.error = null;
+      this.monitor = null;
+      for (const [r, v] of Object.entries(this.init.regs || {})) this.set(parseReg(r), BigInt(v));
+      for (const [addr, v] of Object.entries(this.init.mem || {})) this.write(BigInt(addr), 8, BigInt(v));
+      this.history = [];
+    }
+    get done() { return this.error !== null || this.index >= this.program.length; }
+    get pc() { return TEXT_BASE + 4n * BigInt(this.index); }
+    get(r) { return r === 31 ? 0n : this.regs[r]; }
+    set(r, v) { if (r !== 31) this.regs[r] = U64(v); }
+    read(addr, n) {
+      let v = 0n;
+      for (let i = 0; i < n; i++) v = (v << 8n) | BigInt(this.mem.get(U64(addr + BigInt(i))) || 0);
+      return v;
+    }
+    write(addr, n, value) { // big-endian, the same byte order as the Arm simulator
+      for (let i = 0; i < n; i++) this.mem.set(U64(addr + BigInt(i)), Number((U64(value) >> BigInt(8 * (n - 1 - i))) & 0xffn));
+    }
+    snapshot() {
+      return { regs: this.regs.slice(), mem: new Map(this.mem), flags: { ...this.flags }, index: this.index, steps: this.steps, error: this.error, monitor: this.monitor };
+    }
+    back() {
+      const s = this.history.pop();
+      if (!s) return false;
+      Object.assign(this, s);
+      return true;
+    }
+
+    /* Executes one instruction. Returns a trace of every value on the datapath, or null when finished. */
+    step() {
+      if (this.done) return null;
+      const ins = this.program[this.index];
+      const info = OPS[ins.mn];
+      const sig = controlSignals(ins);
+      const saved = this.snapshot();
+      const w = ins.word, pc = this.pc;
+      const t = { ins, index: this.index, pc, pc4: pc + 4n, word: w, sig, alu: aluControl(ins), notes: [] };
+
+      t.rr1 = (w >>> 5) & 31;
+      t.rr2 = sig.Reg2Loc === 1 ? w & 31 : (w >>> 16) & 31;
+      t.wr = w & 31;
+      t.rd1 = this.get(t.rr1);
+      t.rd2 = this.get(t.rr2);
+      t.imm = ins.f === 'R' ? BigInt(ins.shamt) : ins.f === 'IW' ? BigInt(ins.imm) << BigInt(ins.shamt) : BigInt(ins.imm);
+      t.aluA = t.rd1;
+      t.aluB = sig.ALUSrc === 1 ? U64(t.imm) : t.rd2;
+      t.target = U64(pc + 4n * BigInt(ins.imm));
+      let next = this.index + 1, taken = false, result = null, flags = null;
+
+      const a = t.aluA, b = t.aluB;
+      switch (ins.mn) {
+        case 'ADD': case 'ADDI': result = U64(a + b); break;
+        case 'ADDS': case 'ADDIS': result = U64(a + b); flags = addFlags(a, b, result); break;
+        case 'SUB': case 'SUBI': result = U64(a - b); break;
+        case 'SUBS': case 'SUBIS': result = U64(a - b); flags = subFlags(a, b, result); break;
+        case 'AND': case 'ANDI': result = a & b; break;
+        case 'ANDS': case 'ANDIS': result = a & b; flags = logicFlags(result); break;
+        case 'ORR': case 'ORRI': result = a | b; break;
+        case 'EOR': case 'EORI': result = a ^ b; break;
+        case 'LSL': result = U64(a << b); break;
+        case 'LSR': result = a >> b; break;
+        case 'MOVZ': result = U64(b); break;
+        case 'MOVK': {
+          const keep = ~(0xffffn << BigInt(ins.shamt));
+          result = U64((this.get(ins.rd) & keep) | b);
+          t.notes.push('MOVK keeps the other 48 bits of the register.');
+          break;
+        }
+        case 'CBZ': case 'CBNZ':
+          result = t.rd2;
+          taken = (t.rd2 === 0n) === (ins.mn === 'CBZ');
+          break;
+        case 'B': taken = true; break;
+        case 'BL': taken = true; result = pc + 4n; t.wr = 30; break;
+        case 'BR': {
+          const addr = this.get(ins.rn);
+          const k = (addr - TEXT_BASE) / 4n;
+          if (addr < TEXT_BASE || addr % 4n !== 0n || k > BigInt(this.program.length)) {
+            return this.fail(saved, `BR: ${hex64(addr)} is not the address of an instruction.`);
+          }
+          taken = true; next = Number(k); t.target = addr;
+          break;
+        }
+        default:
+          if (info.cond !== undefined) { taken = condHolds(info.cond, this.flags); t.condFlags = { ...this.flags }; }
+          else { // data transfer
+            result = U64(a + U64(t.imm));
+            if (ins.rn === 28 && a % 8n !== 0n) return this.fail(saved, `SP is ${hex64(a)}. It must be a multiple of 8 when you use it as an address.`);
+          }
+      }
+      if (info.f === 'D') {
+        const addr = result;
+        if (info.load) {
+          let v = this.read(addr, info.size);
+          if (info.signed) v = U64(BigInt.asIntN(info.size * 8, v));
+          t.memData = v;
+          if (info.excl) this.monitor = addr;
+        } else if (ins.mn === 'STXR') {
+          const ok = this.monitor === addr;
+          if (ok) this.write(addr, 8, this.get(ins.rd));
+          this.monitor = null;
+          this.set(ins.rm, ok ? 0n : 1n);
+          t.rd2 = this.get(ins.rd);
+          t.notes.push(`STXR ${ok ? 'succeeded' : 'failed'}: ${regName(ins.rm)} = ${ok ? 0 : 1}.`);
+        } else {
+          this.write(addr, info.size, t.rd2);
+          if (this.monitor === addr) this.monitor = null;
+        }
+      }
+      t.result = result;
+      t.zero = result === 0n;
+      t.writeData = info.load ? t.memData : result;
+      if (sig.RegWrite === 1 && ins.mn !== 'STXR') this.set(t.wr, t.writeData);
+      if (flags) this.flags = flags;
+      if (taken && ins.mn !== 'BR') next = this.index + Number(ins.imm);
+      if (next < 0 || next > this.program.length) return this.fail(saved, 'The branch jumps outside the program.');
+      t.taken = taken;
+      t.flags = { ...this.flags };
+      this.index = next;
+      this.steps++;
+      t.nextPC = this.pc;
+      this.history.push(saved);
+      if (this.history.length > 400) this.history.shift();
+      return t;
+    }
+    fail(saved, msg) {
+      this.error = { line: this.program[saved.index].line, msg };
+      this.history.push({ ...saved });
+      return null;
+    }
+    run(limit = 20000) {
+      let t = null, last = null, n = 0;
+      while (!this.done && n < limit) { t = this.step(); if (t) last = t; n++; }
+      if (!this.done) this.error = { line: this.program[this.index].line, msg: `Stopped after ${limit} steps. The program may loop forever.` };
+      return last;
+    }
+  }
+
+  /* One-line description of what the instruction did. */
+  function describe(t) {
+    const { ins } = t, r = regName, v = short;
+    const mn = ins.mn, info = OPS[mn];
+    const sym = { ADD: '+', SUB: '−', AND: 'AND', ORR: 'OR', EOR: 'XOR' }[mn.replace(/I?S$|I$/, '')];
+    if (sym) {
+      const second = ins.f === 'I' ? v(t.aluB) : `${r(ins.rm)}`;
+      const values = `${v(t.aluA)} ${sym} ${v(t.aluB)} = ${v(t.result)}`;
+      return `${ins.rd === 31 ? 'Compare' : r(ins.rd) + ' = ' + r(ins.rn) + ' ' + sym + ' ' + second}:  ${values}`;
+    }
+    if (mn === 'LSL' || mn === 'LSR') return `${r(ins.rd)} = ${r(ins.rn)} shifted ${mn === 'LSL' ? 'left' : 'right'} by ${ins.shamt} = ${v(t.result)}`;
+    if (mn === 'MOVZ' || mn === 'MOVK') return `${r(ins.rd)} = ${v(t.result)}`;
+    if (info.f === 'D') {
+      const where = `address ${v(t.rd1)} + ${ins.imm} = ${v(t.result)}`;
+      return info.load ? `${r(ins.rd)} = ${v(t.memData)}, read from ${where}` : `Stored ${r(ins.rd)} = ${v(t.rd2)} at ${where}`;
+    }
+    if (mn === 'BL') return `Saved the return address ${v(t.pc4)} in LR, then jumped to ${v(t.target)}`;
+    if (mn === 'BR') return `Jumped to the address in ${r(ins.rn)}: ${v(t.target)}`;
+    if (mn === 'B') return `Jumped to ${v(t.target)}`;
+    if (mn === 'CBZ' || mn === 'CBNZ') return `${r(ins.rd)} = ${v(t.rd2)}, so the branch is ${t.taken ? 'taken' : 'not taken'}`;
+    const f = t.condFlags;
+    return `Flags N=${+f.N} Z=${+f.Z} C=${+f.C} V=${+f.V}, so the branch is ${t.taken ? 'taken' : 'not taken'}`;
+  }
+
+  return { TEXT_BASE, HEAP_BASE, SP_INIT, U64, S64, OPS, CONDS, assemble, encode, decode, fields, formatText, parseReg, parseImm, regName,
+    hex32, hex64, short, addFlags, subFlags, logicFlags, condHolds, controlSignals, aluControl, Machine, describe };
+})();
+if (typeof module !== 'undefined') module.exports = LEG;
+
+</script>
+<script>
+/* Single-cycle datapath drawing. Original layout for LEGv8 Lab. */
+const Datapath = (function () {
+  'use strict';
+  let instances = 0;
+
+  const WIRES = {
+    'pc-imem': '60,360 96,360', 'pc-add4': '78,360 78,54 150,54', 'four': '128,94 150,94',
+    'pc-bradd': '78,54 78,28 600,28 600,108 620,108', 'add4-pcsrc': '200,74 760,74 760,100 800,100',
+    'bradd-pcsrc': '680,150 800,150', 'pcsrc-pc': '822,126 842,126 842,12 10,12 10,360 24,360',
+    'instr': '216,390 250,390', 'bus': '250,190 250,598', 'i-control': '250,190 300,190',
+    'i-rr1': '250,335 350,335', 'i-rm': '250,368 300,368', 'i-rt': '250,402 300,402', 'reg2loc-rr2': '322,385 350,385',
+    'i-wr': '250,435 350,435', 'i-se': '250,540 390,540', 'i-aluctl': '250,598 603,598',
+    'se-alusrc': '470,540 545,540 545,445 560,445', 'se-shift': '470,540 515,540 515,185 526,185', 'shift-bradd': '594,185 620,185',
+    'rd1-alu': '500,345 620,345', 'rd2-alusrc': '500,425 530,425 530,411 560,411', 'rd2-mem': '500,425 530,425 530,490 730,490',
+    'alusrc-alu': '582,428 620,428', 'alu-mem': '690,390 730,390', 'alu-m2r': '690,390 710,390 710,552 884,552 884,455 900,455',
+    'mem-m2r': '860,415 900,415', 'wb': '922,435 940,435 940,640 335,640 335,470 350,470',
+    'alu-flags': '665,340 665,278',
+    'aluctl-alu': '655,574 655,444', 'alu-zero': '690,365 714,365 714,221 724,221', 'flags-and2': '708,263 724,263',
+    'and1-or': '752,214 776,214', 'and2-or': '752,256 764,256 764,246 777,246', 'or-pcsrc': '803,230 811,230 811,166'
+  };
+  const CONTROL_WIRES = ['aluctl-alu', 'alu-zero', 'flags-and2', 'and1-or', 'and2-or', 'or-pcsrc'];
+  const NO_ARROW = ['instr', 'bus'];
+  const DOTS = [[78, 360, 'pc-add4'], [78, 54, 'pc-bradd'], [250, 390, 'bus'], [515, 540, 'se-shift'], [530, 425, 'rd2-mem'], [710, 390, 'alu-m2r']];
+  const SIGNALS = ['Reg2Loc', 'ALUSrc', 'MemtoReg', 'RegWrite', 'MemRead', 'MemWrite', 'Branch', 'ALUOp', 'Uncondbranch', 'FlagWrite', 'FlagBranch'];
+  const FORMAT = { R: 'R-format', I: 'I-format', D: 'D-format', B: 'B-format', CB: 'CB-format', IW: 'IW-format' };
+
+  function svg(id) {
+    const text = (x, y, s, cls = '', anchor = 'middle', extra = '') => `<text x="${x}" y="${y}" class="${cls}" text-anchor="${anchor}" ${extra}>${s}</text>`;
+    const box = (name, x, y, w, h, rx = 4) => `<rect data-c="${name}" class="part" x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx}"/>`;
+    const oval = (name, cx, cy, rx, ry) => `<ellipse data-c="${name}" class="part" cx="${cx}" cy="${cy}" rx="${rx}" ry="${ry}"/>`;
+    const poly = (name, pts) => `<polygon data-c="${name}" class="part" points="${pts}"/>`;
+    const andGate = (name, x, y) => `<path data-c="${name}" class="part gate" d="M${x},${y} h14 a14,14 0 0 1 0,28 h-14 z"/>`;
+    const tag = (name, x, y, anchor = 'middle') => `<text data-t="${name}" x="${x}" y="${y}" class="tag" text-anchor="${anchor}"></text>`;
+    const val = (name, x, y, anchor = 'middle') => `<text data-v="${name}" x="${x}" y="${y}" class="val" text-anchor="${anchor}"></text>`;
+
+    let out = `<svg viewBox="0 0 960 652" role="img" aria-label="Single-cycle LEGv8 datapath">
+<defs>${['idle', 'live', 'ctl'].map(k => `<marker id="a-${k}-${id}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" markerUnits="userSpaceOnUse" orient="auto"><path class="head-${k}" d="M0,0 L8,4 L0,8 z"/></marker>`).join('')}</defs>`;
+    for (const [name, pts] of Object.entries(WIRES)) {
+      const ctl = CONTROL_WIRES.includes(name) ? ' ctlwire' : '';
+      out += `<polyline data-w="${name}" class="wire${ctl}" points="${pts}"/>`;
+    }
+    for (const [x, y, w] of DOTS) out += `<circle data-d="${w}" class="dot" cx="${x}" cy="${y}" r="3.2"/>`;
+
+    out += box('pc', 24, 322, 36, 76) + text(42, 364, 'PC', 'name');
+    out += box('imem', 96, 300, 120, 150) + text(156, 424, 'Instruction', 'name') + text(156, 439, 'memory', 'name') + text(101, 346, 'Address', 'port', 'start') + text(212, 382, 'Instruction', 'port', 'end');
+    out += poly('add4', '150,34 200,58 200,90 150,114 150,84 163,74 150,64') + text(181, 79, '+', 'name') + text(120, 98, '4', 'val');
+    out += box('control', 300, 86, 150, 190, 10) + text(375, 103, 'Control', 'name ctlname');
+    SIGNALS.forEach((s, i) => { out += text(312, 119 + i * 14.6, s, 'sig', 'start') + `<text data-s="${s}" x="440" y="${119 + i * 14.6}" class="sigv" text-anchor="end">–</text>`; });
+    out += box('reg2loc', 300, 352, 22, 66, 11) + text(311, 372, '0', 'port') + text(311, 406, '1', 'port');
+    out += box('regfile', 350, 310, 150, 180) + text(446, 402, 'Registers', 'name') +
+      text(355, 332, 'Read reg 1', 'port', 'start') + text(355, 382, 'Read reg 2', 'port', 'start') + text(355, 432, 'Write reg', 'port', 'start') +
+      text(355, 478, 'Write data', 'port', 'start') + text(495, 361, 'Data 1', 'port', 'end') + text(495, 442, 'Data 2', 'port', 'end');
+    out += oval('signext', 430, 540, 40, 28) + text(430, 537, 'Sign', 'name small') + text(430, 551, 'extend', 'name small');
+    out += oval('shift', 560, 185, 34, 24) + text(560, 182, 'Shift', 'name small') + text(560, 195, 'left 2', 'name small');
+    out += poly('bradd', '620,90 680,122 680,178 620,210 620,162 636,150 620,138') + text(658, 154, 'Add', 'name');
+    out += box('pcsrc', 800, 86, 22, 80, 11) + text(811, 104, '0', 'port') + text(811, 154, '1', 'port');
+    out += andGate('and1', 724, 200) + andGate('and2', 724, 242);
+    out += '<path data-c="or" class="part gate" d="M772,205 q14,25 0,50 q24,0 32,-25 q-8,-25 -32,-25 z"/>';
+    out += box('flags', 620, 252, 88, 26, 3) + ['N', 'Z', 'C', 'V'].map((f, i) => `<text data-f="${f}" x="${631 + i * 22}" y="269" class="flag" text-anchor="middle">${f}</text>`).join('');
+    out += poly('alu', '620,320 690,352 690,428 620,460 620,408 640,390 620,372') + text(664, 386, 'ALU', 'name') + val('alu', 655, 421).replace('class="val"', 'class="val small"') + text(686, 361, 'Zero', 'port', 'end');
+    out += box('alusrc', 560, 395, 22, 66, 11) + text(571, 415, '0', 'port') + text(571, 449, '1', 'port');
+    out += oval('aluctl', 655, 598, 52, 24) + text(655, 602, 'ALU control', 'name small');
+    out += box('dmem', 730, 360, 130, 160) + text(795, 448, 'Data', 'name') + text(795, 463, 'memory', 'name') +
+      text(735, 387, 'Address', 'port', 'start') + text(735, 486, 'Write data', 'port', 'start') + text(855, 430, 'Read data', 'port', 'end');
+    out += box('m2r', 900, 400, 22, 70, 11) + text(911, 419, '1', 'port') + text(911, 459, '0', 'port');
+
+    // instruction bit ranges on the bus
+    out += [['31–21', 256, 186], ['9–5', 256, 331], ['20–16', 256, 364], ['4–0', 256, 398], ['4–0', 256, 431], ['31–0', 256, 536], ['31–21', 256, 594]]
+      .map(([s, x, y]) => text(x, y, s, 'bits', 'start')).join('');
+    out += tag('RegWrite', 425, 303) + tag('Reg2Loc', 311, 348) + tag('ALUSrc', 571, 475) + tag('MemWrite', 795, 354) + tag('MemRead', 795, 534) +
+      tag('MemtoReg', 911, 394) + tag('FlagWrite', 614, 269, 'end') + tag('Branch', 738, 196) + tag('FlagBranch', 753, 286) +
+      tag('Uncondbranch', 790, 270) + tag('ALUOp', 712, 603, 'start') + tag('ALUctl', 661, 472, 'start') + tag('PCSrc', 811, 83);
+    out += val('pc', 42, 414) + val('pc4', 232, 70, 'start') + val('instr', 156, 466) + val('rr1', 346, 330, 'end') + val('rr2', 346, 398, 'end') +
+      val('wr', 346, 448, 'end') + val('rd1', 522, 339, 'start') + val('rd2', 600, 504) + val('imm', 430, 582) + val('alub', 571, 388) +
+      val('mem', 854, 408, 'end') + val('wb', 640, 634) + val('bt', 686, 144, 'start') + val('next', 848, 130, 'start');
+    return out + '</svg>';
+  }
+
+  const tiny = (v, room = 11) => {
+    const s = LEG.short(v);
+    return s.length > room ? s.slice(0, room - 5) + '…' + s.slice(-4) : s;
+  };
+
+  /* Which wires and parts each of the five steps uses. */
+  function activity(t) {
+    const { ins, sig } = t, mn = ins.mn, f = ins.f, info = LEG.OPS[mn];
+    const isCond = info.cond !== undefined, isCbz = mn === 'CBZ' || mn === 'CBNZ';
+    const shift = !!info.shift, store = f === 'D' && !info.load, load = f === 'D' && info.load;
+    const read1 = (f === 'R') || f === 'I' || f === 'D';
+    const read2 = (f === 'R' && !shift && mn !== 'BR') || store || isCbz;
+    const usesImm = f === 'I' || f === 'D' || f === 'CB' || f === 'B' || f === 'IW' || shift;
+    const usesALU = (f === 'R' && mn !== 'BR') || f === 'I' || f === 'D' || f === 'IW' || isCbz;
+    const writes = sig.RegWrite === 1 && mn !== 'STXR';
+    const branches = f === 'B' || f === 'CB';
+    const p = [[], [], [], [], []];
+    p[0].push('pc-imem', 'pc-add4', 'four', 'instr', 'pc', 'imem', 'add4');
+    p[1].push('bus', 'i-control', 'control');
+    if (read1) p[1].push('i-rr1', 'regfile');
+    if (read2) p[1].push(sig.Reg2Loc === 1 ? 'i-rt' : 'i-rm', 'reg2loc', 'reg2loc-rr2', 'regfile');
+    if (writes && mn !== 'BL') p[1].push('i-wr', 'regfile');
+    if (usesImm) p[1].push('i-se', 'signext');
+    if (usesALU) p[1].push('i-aluctl', 'aluctl');
+    if (usesALU) {
+      p[2].push('aluctl-alu', 'aluctl', 'alu', 'alusrc', 'alusrc-alu');
+      if (read1) p[2].push('rd1-alu');
+      p[2].push(sig.ALUSrc === 1 ? 'se-alusrc' : 'rd2-alusrc');
+    }
+    if (sig.FlagWrite === 1) p[2].push('alu-flags', 'flags');
+    if (branches) p[2].push('pc-bradd', 'se-shift', 'shift-bradd', 'shift', 'bradd');
+    if (load) p[3].push('alu-mem', 'dmem');
+    if (store) p[3].push('alu-mem', 'rd2-mem', 'dmem');
+    if (writes && mn !== 'BL') p[4].push(load ? 'mem-m2r' : 'alu-m2r', 'm2r', 'wb', 'regfile');
+    if (isCbz) p[4].push('alu-zero', 'and1', 'and1-or', 'or', 'or-pcsrc');
+    if (isCond) p[4].push('flags', 'flags-and2', 'and2', 'and2-or', 'or', 'or-pcsrc');
+    if (f === 'B') p[4].push('or', 'or-pcsrc');
+    if (mn !== 'BR') p[4].push(t.taken ? 'bradd-pcsrc' : 'add4-pcsrc', 'pcsrc', 'pcsrc-pc', 'pc');
+    return p;
+  }
+
+  /* Plain-English text for the five steps. */
+  function narrate(t) {
+    const { ins, sig } = t, mn = ins.mn, f = ins.f, info = LEG.OPS[mn], r = LEG.regName, v = LEG.short;
+    const isCond = info.cond !== undefined, isCbz = mn === 'CBZ' || mn === 'CBNZ';
+    const store = f === 'D' && !info.load;
+    const s = [];
+    s.push(`PC = ${v(t.pc)} goes to the instruction memory, which returns ${LEG.hex32(t.word)}. The top adder gets PC + 4 = ${v(t.pc4)} ready.`);
+
+    let d = `The control unit reads bits 31–21 and sees ${mn} (${FORMAT[f]}). `;
+    if (f === 'R' && info.shift) d += `The register file reads ${r(ins.rn)} = ${v(t.rd1)}; the shift amount ${ins.shamt} comes from the instruction.`;
+    else if (f === 'R' && mn !== 'BR') d += `The register file reads ${r(ins.rn)} = ${v(t.rd1)} and ${r(ins.rm)} = ${v(t.rd2)}.`;
+    else if (f === 'I') d += `It reads ${r(ins.rn)} = ${v(t.rd1)}, and the immediate field gives ${v(t.imm)}.`;
+    else if (store) d += `Reg2Loc = 1, so it reads the base ${r(ins.rn)} = ${v(t.rd1)} and the value to store ${r(ins.rd)} = ${v(t.rd2)}. Sign-extend turns the 9-bit offset into ${v(t.imm)}.`;
+    else if (f === 'D') d += `It reads the base ${r(ins.rn)} = ${v(t.rd1)}. Sign-extend turns the 9-bit offset into ${v(t.imm)}.`;
+    else if (isCbz) d += `Reg2Loc = 1, so it reads ${r(ins.rd)} = ${v(t.rd2)}. Sign-extend gives the branch offset ${v(t.imm)} (in instructions).`;
+    else if (mn === 'BR') d += `It reads ${r(ins.rn)} = ${v(t.rd1)}.`;
+    else if (f === 'IW') d += `The 16-bit immediate, shifted left by ${ins.shamt}, is ${v(t.imm)}.`;
+    else d += `Sign-extend gives the branch offset ${v(t.imm)} (in instructions).`;
+    s.push(d);
+
+    let e;
+    const alu = t.alu.code === 'extra' ? `The ALU does a ${t.alu.name} (the textbook's 4-bit table has no code for it)` : `ALU control sends ${t.alu.code} (${t.alu.name})`;
+    if (f === 'B' || isCond) e = `The branch adder computes PC + (${v(t.imm)} × 4) = ${v(t.target)}.` + (isCond ? ' The flags are checked against the condition.' : '');
+    else if (isCbz) e = `ALU control sends 0111 (pass input b), so Zero = ${t.zero ? 1 : 0}. The branch adder computes PC + (${v(t.imm)} × 4) = ${v(t.target)}.`;
+    else if (mn === 'BR') e = 'The ALU is not used.';
+    else if (f === 'D') e = `${alu}: ${v(t.rd1)} + ${v(t.imm)} = ${v(t.result)}. This is the memory address.`;
+    else e = `${alu}. Result = ${v(t.result)}.` + (sig.FlagWrite === 1 ? ` Flags become N=${+t.flags.N} Z=${+t.flags.Z} C=${+t.flags.C} V=${+t.flags.V}.` : '');
+    s.push(e);
+
+    if (f === 'D' && info.load) s.push(`MemRead = 1: data memory reads ${info.size} byte${info.size > 1 ? 's' : ''} at ${v(t.result)} and returns ${v(t.memData)}.`);
+    else if (store) s.push(`MemWrite = 1: data memory writes ${v(t.rd2)} at address ${v(t.result)}.`);
+    else s.push('Not used. MemRead = 0 and MemWrite = 0.');
+
+    let w = '';
+    if (mn === 'BL') w = `LR gets the return address ${v(t.pc4)}. This needs an extra wire that the textbook figure does not draw. `;
+    else if (sig.RegWrite === 1 && mn !== 'STXR') w = `MemtoReg = ${sig.MemtoReg}: ${v(t.writeData)} is written into ${r(t.wr)}${t.wr === 31 ? ' (ignored, XZR is always 0)' : ''}. `;
+    else if (mn !== 'STXR') w = 'RegWrite = 0, so no register changes. ';
+    if (isCbz) w += `Branch = 1 and Zero = ${t.zero ? 1 : 0}: the branch is ${t.taken ? 'taken' : 'not taken'}.${mn === 'CBNZ' ? ' CBNZ jumps when Zero = 0, so it needs one more gate than CBZ.' : ''} `;
+    if (isCond) w += `${mn} is ${t.taken ? 'true' : 'false'} for these flags, so the branch is ${t.taken ? 'taken' : 'not taken'}. `;
+    if (mn === 'BR') w += `The PC is loaded from ${r(ins.rn)} (an extra path, not drawn). `;
+    w += `Next PC = ${v(t.nextPC)}.`;
+    s.push(w);
+    return s.map(x => x + (t.notes.length && x === s[2] ? ' ' + t.notes.join(' ') : ''));
+  }
+
+  function create(container) {
+    const id = ++instances;
+    container.innerHTML = svg(id);
+    const root = container.querySelector('svg');
+    const all = sel => root.querySelectorAll(sel);
+    const one = sel => root.querySelector(sel);
+
+    function paint(el, on) {
+      el.classList.toggle('live', on);
+      if (el.tagName === 'polyline') {
+        const name = el.getAttribute('data-w');
+        if (NO_ARROW.includes(name)) return;
+        const kind = on ? (CONTROL_WIRES.includes(name) ? 'ctl' : 'live') : 'idle';
+        el.setAttribute('marker-end', `url(#a-${kind}-${id})`);
+        if (on) el.parentNode.insertBefore(el, one('circle.dot')); // draw live wires above idle ones
+      }
+    }
+
+    function clear() {
+      all('[data-w],[data-c]').forEach(el => paint(el, false));
+      all('[data-d]').forEach(el => el.classList.remove('live'));
+      all('[data-v],[data-t]').forEach(el => { el.textContent = ''; });
+      all('[data-s]').forEach(el => { el.textContent = '–'; el.classList.remove('one'); });
+      all('[data-f]').forEach(el => el.classList.remove('set'));
+    }
+
+    /* phase 0 shows the whole instruction; 1–5 show the steps up to that one. */
+    function render(t, phase = 0) {
+      clear();
+      if (!t) return;
+      const p = activity(t);
+      const upto = phase === 0 ? 5 : phase;
+      const on = new Set(p.slice(0, upto).flat());
+      const now = phase === 0 ? null : new Set(p[phase - 1]);
+      all('[data-w]').forEach(el => paint(el, on.has(el.getAttribute('data-w'))));
+      all('[data-c]').forEach(el => paint(el, on.has(el.getAttribute('data-c'))));
+      all('[data-d]').forEach(el => el.classList.toggle('live', on.has(el.getAttribute('data-d'))));
+      root.classList.toggle('stepping', now !== null);
+      all('[data-w],[data-c]').forEach(el => el.classList.toggle('now', !!now && now.has(el.getAttribute('data-w') || el.getAttribute('data-c'))));
+
+      const { sig, ins } = t;
+      const put = (sel, s) => { const el = one(sel); if (el) el.textContent = s; };
+      const V = (n, s) => put(`[data-v="${n}"]`, s);
+      V('pc', tiny(t.pc)); V('pc4', tiny(t.pc4)); V('instr', LEG.hex32(t.word));
+      if (upto >= 2) {
+        SIGNALS.forEach(name => {
+          const el = one(`[data-s="${name}"]`);
+          el.textContent = String(sig[name]);
+          el.classList.toggle('one', sig[name] === 1 || (name === 'ALUOp' && sig[name] !== 'XX'));
+        });
+        ['Reg2Loc', 'ALUSrc', 'MemtoReg', 'RegWrite', 'MemRead', 'MemWrite', 'FlagWrite', 'Branch', 'FlagBranch', 'Uncondbranch', 'ALUOp'].forEach(n => put(`[data-t="${n}"]`, `${n === 'Uncondbranch' ? 'Uncond' : n} ${sig[n]}`));
+        if (on.has('i-rr1')) { V('rr1', LEG.regName(t.rr1)); V('rd1', tiny(t.rd1)); }
+        if (on.has('reg2loc-rr2')) V('rr2', LEG.regName(t.rr2));
+        if (on.has('i-wr') || ins.mn === 'BL') V('wr', LEG.regName(t.wr));
+        if (on.has('signext')) V('imm', 'imm ' + tiny(t.imm));
+      }
+      if (upto >= 3) {
+        const brief = { 'shift left': 'LSL', 'shift right': 'LSR', 'exclusive OR': 'XOR', 'pass immediate': 'pass', 'insert immediate': 'insert' };
+        put('[data-t="ALUctl"]', t.alu.code === 'XXXX' ? '' : t.alu.code === 'extra' ? brief[t.alu.name] : t.alu.code);
+        if (on.has('alu') && t.result !== null) V('alu', tiny(t.result, 10));
+        if (on.has('alusrc-alu')) V('alub', 'B = ' + tiny(t.aluB, 8)); // second ALU input
+        if (on.has('rd2-mem')) V('rd2', tiny(t.rd2)); // the value a store sends to memory
+        if (on.has('bradd')) V('bt', tiny(t.target));
+        for (const k of ['N', 'Z', 'C', 'V']) one(`[data-f="${k}"]`).classList.toggle('set', (t.condFlags || t.flags)[k]);
+      }
+      if (upto >= 4 && t.memData !== undefined) V('mem', tiny(t.memData));
+      if (upto >= 5) {
+        if (on.has('wb')) V('wb', `write ${tiny(t.writeData)} into ${LEG.regName(t.wr)}`);
+        V('next', 'next ' + tiny(t.nextPC));
+        put('[data-t="PCSrc"]', ins.mn === 'BR' ? '' : `PCSrc ${t.taken ? 1 : 0}`);
+      }
+    }
+    clear();
+    return { render, clear, root };
+  }
+
+  return { create, narrate, activity };
+})();
+
+</script>
+<script>
+/* LEGv8 Lab: pages and interaction. */
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+  const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const { regName, short, hex32, hex64, U64, S64 } = LEG;
+  const HEAP = '0x10000000';
+
+  /* ================================================================ examples */
+  const LEAF = `      ADDI X0, XZR, #10     // g
+      ADDI X1, XZR, #20     // h
+      ADDI X2, XZR, #3      // i
+      ADDI X3, XZR, #4      // j
+      BL   leaf_example
+      B    done
+leaf_example:
+      SUBI SP, SP, #24      // room for 3 registers
+      STUR X10, [SP, #16]
+      STUR X9,  [SP, #8]
+      STUR X19, [SP, #0]
+      ADD  X9, X0, X1
+      ADD  X10, X2, X3
+      SUB  X19, X9, X10
+      ADD  X0, X19, XZR     // return f
+      LDUR X10, [SP, #16]
+      LDUR X9,  [SP, #8]
+      LDUR X19, [SP, #0]
+      ADDI SP, SP, #24
+      BR   LR
+done:`;
+  const FACT = `      ADDI X0, XZR, #5      // n
+      BL   fact
+      B    done
+fact: SUBI SP, SP, #16
+      STUR LR, [SP, #8]     // save the return address
+      STUR X0, [SP, #0]     // save n
+      SUBIS XZR, X0, #1
+      B.GT recurse
+      ADDI X0, XZR, #1      // 1! = 1
+      ADDI SP, SP, #16
+      BR   LR
+recurse:
+      SUBI X0, X0, #1
+      BL   fact             // X0 = (n - 1)!
+      LDUR X1, [SP, #0]     // n
+      LDUR LR, [SP, #8]
+      ADDI SP, SP, #16
+      ADD  X2, XZR, XZR     // multiply by adding n times
+mul:  ADD  X2, X2, X0
+      SUBI X1, X1, #1
+      CBNZ X1, mul
+      ADD  X0, X2, XZR
+      BR   LR
+done:`;
+  const ex = (group, name, code, regs, mem, phase) => ({ group, name, code, init: { regs: regs || {}, mem: mem || {} }, phase: phase || 0 });
+  const Q6 = { X10: '0x00000000AAAAAAAA', X11: '0x1234567812345678' };
+  const EXAMPLES = {
+    'w2-fde': ex('Week 2', 'Fetch, decode, execute', 'ADD X1, X2, X3', { X2: 7, X3: 5 }, null, 1),
+    'w3-expr': ex('Week 3', 'f = (g + h) − (i + j)', 'ADD X9, X20, X21\nADD X10, X22, X23\nSUB X19, X9, X10', { X20: 9, X21: 7, X22: 4, X23: 2 }),
+    'w3-array': ex('Week 3', 'A[12] = h + A[8]', 'LDUR X9, [X22, #64]    // load A[8]\nADD  X9, X21, X9       // h + A[8]\nSTUR X9, [X22, #96]    // store into A[12]', { X21: 5, X22: HEAP }, { '0x10000040': 37 }),
+    'w3-addi': ex('Week 3', 'f = f + 4', 'ADDI X22, X22, #4', { X22: 10 }),
+    'w4-logic': ex('Weeks 4–5', 'Logic and shifts', 'AND X9, X10, X11\nORR X12, X10, X11\nLSL X13, X10, #4\nLSR X14, X11, #4\nSUBI X15, XZR, #1\nEOR X16, X10, X15      // NOT X10', { X10: '0xDC0', X11: '0x3C00' }),
+    'w4-ifelse': ex('Weeks 4–5', 'if / else', '      SUB  X9, X22, X23\n      CBNZ X9, Else\n      ADD  X19, X20, X21\n      B    Exit\nElse: SUB  X19, X20, X21\nExit:', { X20: 10, X21: 4, X22: 3, X23: 3 }),
+    'w4-while': ex('Weeks 4–5', 'while loop', 'Loop: LSL  X10, X22, #3     // i * 8\n      ADD  X10, X10, X25    // address of save[i]\n      LDUR X9, [X10, #0]\n      SUB  X11, X9, X24\n      CBNZ X11, Exit\n      ADDI X22, X22, #1\n      B    Loop\nExit:', { X22: 0, X24: 7, X25: HEAP }, { '0x10000000': 7, '0x10000008': 7, '0x10000010': 7, '0x10000018': 2 }),
+    'w4-gt': ex('Weeks 4–5', 'if (a > b) a += 1', '      SUBS X9, X22, X23\n      B.LE Exit\n      ADDI X22, X22, #1\nExit:', { X22: 8, X23: 5 }),
+    'w6-leaf': ex('Week 6', 'leaf_example procedure', LEAF, { X9: 111, X10: 222, X19: 333 }),
+    'w6-fact': ex('Week 6', 'Recursive factorial', FACT),
+    'w8-add': ex('Week 8', 'ADD X9, X20, X21', 'ADD X9, X20, X21', { X20: 6, X21: 9 }),
+    'w8-array': ex('Week 8', 'A[30] = h + A[30] + 1', 'LDUR X9, [X10, #240]\nADD  X9, X21, X9\nADDI X9, X9, #1\nSTUR X9, [X10, #240]', { X10: HEAP, X21: 5 }, { '0x100000F0': 20 }),
+    'w8-lsl': ex('Week 8', 'LSL X11, X19, #4', 'LSL X11, X19, #4', { X19: 9 }),
+    'w9-add': ex('Weeks 9–11', 'ADD on the datapath', 'ADD X1, X2, X3', { X2: 7, X3: 5 }),
+    'w9-ldur': ex('Weeks 9–11', 'LDUR on the datapath', 'LDUR X1, [X2, #8]', { X2: HEAP }, { '0x10000008': 42 }),
+    'w9-cbz': ex('Weeks 9–11', 'CBZ on the datapath', '      CBZ  X1, Skip\n      ADDI X2, XZR, #1\n      ADDI X3, XZR, #2\nSkip: ADDI X4, XZR, #3'),
+    's3-q1': ex('Sheet 3', 'Q1', 'ADDI X9, X6, #8\nADD  X10, X6, XZR\nSTUR X10, [X9, #0]\nLDUR X9, [X9, #0]\nADD  X0, X9, X10', { X6: HEAP }),
+    's3-q6a': ex('Sheet 3', 'Q6 a', 'LSL X12, X10, #4\nORR X12, X12, X11', Q6),
+    's3-q6b': ex('Sheet 3', 'Q6 b', 'LSL X12, X11, #4', Q6),
+    's3-q6c': ex('Sheet 3', 'Q6 c', 'LSR X12, X10, #3\nANDI X12, X12, #0xFEF', Q6),
+    's3-q7': ex('Sheet 3', 'Q7, six instructions', 'LSR  X12, X10, #11\nLSR  X13, X11, #26\nEOR  X12, X12, X13\nANDI X12, X12, #0x3F\nLSL  X12, X12, #26\nEOR  X11, X11, X12', { X10: 0, X11: '0xFFFFFFFFFFFFFFFF' }),
+    's3-q7sheet': ex('Sheet 3', "Q7, the sheet's version", 'LSR  X12, X10, #11\nANDI X12, X12, #0x3F\nLSR  X13, X11, #26\nANDI X13, X13, #0x3F\nEOR  X12, X12, X13\nLSL  X12, X12, #26\nEOR  X11, X11, X12', { X10: 0, X11: '0xFFFFFFFFFFFFFFFF' }),
+    's3-q8': ex('Sheet 3', 'Q8, NOT', 'SUBI X9, XZR, #1\nEOR  X10, X11, X9', { X11: '0x00000000000000F0' }),
+    's3-q9': ex('Sheet 3', 'Q9, A = C[0] << 4', 'LDUR X11, [X13, #0]\nLSL  X11, X11, #4', { X13: HEAP }, { '0x10000000': 3 }),
+    's5-and': ex('Sheet 5', '4.1, AND', 'AND X1, X2, X3', { X2: 12, X3: 10 }),
+    's5-stur': ex('Sheet 5', '4.5, STUR X2, [X3, #20]', 'STUR X2, [X3, #20]', { X2: 99, X3: HEAP }),
+    's5-last': ex('Sheet 5', 'Last question', 'STUR X12, [X13, #20]', { X12: 99, X13: HEAP })
+  };
+
+  /* ================================================================ pages */
+  const VIEWS = ['simulator', 'week2', 'week3', 'week4', 'week6', 'week8', 'week9', 'sheet3', 'sheet5'];
+  function show() {
+    const wanted = location.hash.slice(1);
+    const v = VIEWS.includes(wanted) ? wanted : 'simulator';
+    VIEWS.forEach(n => { $('view-' + n).hidden = n !== v; });
+    $$('#tabs a').forEach(a => {
+      const on = a.getAttribute('href') === '#' + v;
+      if (on) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    });
+  }
+  function goto(view) { location.hash = view; show(); window.scrollTo(0, 0); }
+  window.addEventListener('hashchange', () => { show(); window.scrollTo(0, 0); });
+
+  /* ================================================================ shared pieces */
+  function fieldStrip(ins) {
+    return LEG.fields(ins).map(f => {
+      const cls = f.name === 'opcode' || f.name === 'op2' ? 'op' : /^(immediate|address|shamt|LSL|zeros)/.test(f.name) ? 'imm' : 'reg';
+      let val = f.value;
+      if (/^(R[mndts])$/.test(f.name)) {
+        const unused = (f.name === 'Rm' && (LEG.OPS[ins.mn].shift || ins.mn === 'BR')) || (f.name === 'Rd' && ins.mn === 'BR');
+        val = unused ? 'unused' : regName(f.value);
+      }
+      if (f.name === 'cond') val = LEG.CONDS[f.value];
+      if (f.name === 'opcode') val = f.value;
+      return `<div class="fld ${cls}" style="--w:${f.bits.length}"><code>${f.bits}</code><small>${f.name}<span class="rng"><span class="sep"> · </span>${f.hi}–${f.lo}</span></small><i>${val}</i></div>`;
+    }).join('');
+  }
+  function phaseBar(host, get, set) {
+    const names = ['All steps', '1 Fetch', '2 Decode', '3 Execute', '4 Memory', '5 Write back'];
+    host.innerHTML = names.map((n, i) => `<button class="btn small" data-p="${i}">${n}</button>`).join('');
+    const paint = () => $$('button', host).forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.p === get())));
+    host.addEventListener('click', e => { const b = e.target.closest('button'); if (b) { set(+b.dataset.p); paint(); } });
+    paint();
+    return paint;
+  }
+  const narration = (t, phase) => phase
+    ? esc(Datapath.narrate(t)[phase - 1])
+    : `<span class="what">${esc(t.ins.text)}</span>${esc(LEG.describe(t))}`;
+
+  /* ================================================================ simulator */
+  const sim = { init: { regs: {}, mem: {} }, program: [], labels: new Map(), machine: null, trace: null, phase: 0, timer: null, hex: true, editing: false };
+  const dp = Datapath.create($('sim-dp'));
+  const paintSimPhases = phaseBar($('sim-phases'), () => sim.phase, p => { sim.phase = p; render(); });
+
+  function setEditing(on) {
+    sim.editing = on;
+    $('code').hidden = !on;
+    $('listing').hidden = on;
+    $('b-edit').hidden = on;
+  }
+  function assemble() {
+    const a = LEG.assemble($('code').value);
+    const box = $('errors');
+    box.hidden = a.errors.length === 0;
+    box.innerHTML = a.errors.map(e => `Line ${e.line + 1}: ${esc(e.msg)}`).join('<br>');
+    if (a.errors.length || !a.program.length) {
+      sim.machine = null; sim.program = []; sim.trace = null;
+      setEditing(true); render();
+      return false;
+    }
+    sim.program = a.program; sim.labels = a.labels;
+    sim.machine = new LEG.Machine(a.program, sim.init);
+    sim.trace = null;
+    setEditing(false); render();
+    return true;
+  }
+  function stopRun() {
+    clearInterval(sim.timer); sim.timer = null;
+    $('b-run').textContent = 'Run';
+  }
+  /* Runs one instruction and remembers, with the machine's undo entry, what was on screen before it. */
+  function advance() {
+    const m = sim.machine, previous = m.history[m.history.length - 1];
+    const t = m.step();
+    const entry = m.history[m.history.length - 1];
+    if (entry && entry !== previous) entry.shown = sim.trace;
+    if (t) sim.trace = t;
+  }
+  function step() {
+    if (sim.editing || !sim.machine) { if (!assemble()) return; }
+    advance();
+    if (sim.machine.done) stopRun();
+    render();
+  }
+  function back() {
+    stopRun();
+    const m = sim.machine;
+    if (!m || !m.history.length) return;
+    const shown = m.history[m.history.length - 1].shown;
+    m.back();
+    sim.trace = shown || null;
+    render();
+  }
+  function run() {
+    if (sim.timer) { stopRun(); return; }
+    if (sim.editing || !sim.machine) { if (!assemble()) return; }
+    if (sim.machine.done) { sim.machine.reset(); sim.trace = null; }
+    const speed = +$('speed').value;
+    if (!speed) {
+      const m = sim.machine;
+      for (let n = 0; n < 20000 && !m.done; n++) advance();
+      if (!m.done) m.error = { line: sim.program[m.index].line, msg: 'Stopped after 20000 steps. The program may loop forever.' };
+      render();
+      return;
+    }
+    $('b-run').textContent = 'Pause';
+    step();
+    if (!sim.machine.done) sim.timer = setInterval(step, speed);
+  }
+  function reset() {
+    stopRun();
+    if (!sim.machine) return;
+    sim.machine.reset(); sim.trace = null; render();
+  }
+  function load(id, andGo) {
+    const e = EXAMPLES[id];
+    if (!e) return;
+    stopRun();
+    $('code').value = e.code;
+    sim.init = JSON.parse(JSON.stringify(e.init));
+    sim.phase = e.phase; paintSimPhases();
+    if (assemble()) step();
+    $('example').value = id;
+    save();
+    if (andGo) goto('simulator');
+  }
+
+  /* registers */
+  const regsBox = $('regs');
+  for (let r = 0; r < 32; r++) regsBox.insertAdjacentHTML('beforeend', `<button data-r="${r}"${r === 31 ? ' disabled' : ''}><b>${regName(r)}</b><span>0</span></button>`);
+  const showValue = v => sim.hex ? '0x' + v.toString(16).toUpperCase() : S64(v).toString();
+  regsBox.addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const r = +b.dataset.r;
+    const now = sim.machine ? sim.machine.regs[r] : r === 28 ? LEG.SP_INIT : BigInt(sim.init.regs[regName(r)] || 0);
+    const input = document.createElement('input');
+    input.value = showValue(U64(now));
+    input.setAttribute('aria-label', 'Start value of ' + regName(r));
+    b.replaceWith(input);
+    input.focus(); input.select();
+    let closed = false;
+    const close = keep => {
+      if (closed) return;
+      closed = true;
+      const v = LEG.parseImm(input.value);
+      input.replaceWith(b);
+      if (keep && v !== null && input.value !== showValue(U64(now))) {
+        sim.init.regs[regName(r)] = U64(v).toString();
+        if (sim.machine) sim.machine.set(r, v);
+        save();
+      }
+      render();
+    };
+    input.addEventListener('keydown', ev => { if (ev.key === 'Enter') close(true); if (ev.key === 'Escape') close(false); });
+    input.addEventListener('blur', () => close(true));
+  });
+
+  function renderListing(t) {
+    const m = sim.machine;
+    const names = new Map();
+    for (const [n, i] of sim.labels) names.set(i, (names.get(i) || '') + n + ': ');
+    $('listing').innerHTML = sim.program.map((ins, i) => {
+      const cls = m && !m.error && i === m.index ? 'next' : t && i === t.index ? 'done' : '';
+      return `<div class="${cls}"><span>0x${(LEG.TEXT_BASE + 4n * BigInt(i)).toString(16)}</span><span>${hex32(ins.word)}</span><span><em>${esc(names.get(i) || '')}</em>${esc(ins.text)}</span></div>`;
+    }).join('');
+    const mark = $('listing').querySelector('.next') || $('listing').querySelector('.done');
+    if (mark) {
+      const box = $('listing');
+      if (mark.offsetTop - box.offsetTop < box.scrollTop || mark.offsetTop - box.offsetTop > box.scrollTop + box.clientHeight - 30) box.scrollTop = mark.offsetTop - box.offsetTop - box.clientHeight / 2;
+    }
+  }
+
+  function renderMemory() {
+    const m = sim.machine;
+    if (!m) { $('sim-mem').innerHTML = '<p>Assemble a program to see memory.</p>'; return; }
+    const words = new Set();
+    for (const a of m.mem.keys()) words.add(a - (a % 8n));
+    const sp = m.regs[28];
+    if (sp < LEG.SP_INIT && LEG.SP_INIT - sp <= 512n) for (let a = sp - (sp % 8n); a < LEG.SP_INIT; a += 8n) words.add(a);
+    if (!words.size) { $('sim-mem').innerHTML = '<p>Nothing stored yet. Loads from empty memory read 0.</p>'; return; }
+    const list = Array.from(words).sort((a, b) => (a < b ? -1 : 1)).slice(0, 48);
+    const last = m.history[m.history.length - 1];
+    const pointed = list.some(a => a === sp || (a === m.regs[29] && a !== 0n));
+    $('sim-mem').innerHTML = `<table class="memtable"><tr><th>Address</th><th>8 bytes</th><th>Value</th>${pointed ? '<th>Pointer</th>' : ''}</tr>` + list.map(a => {
+      const bytes = [];
+      let changed = false;
+      for (let i = 0n; i < 8n; i++) {
+        const b = m.mem.get(a + i) || 0;
+        bytes.push(b.toString(16).padStart(2, '0').toUpperCase());
+        if (last && (last.mem.get(a + i) || 0) !== b) changed = true;
+      }
+      const v = m.read(a, 8);
+      const who = [sp === a ? '← SP' : '', m.regs[29] === a && a !== 0n ? '← FP' : ''].join(' ');
+      return `<tr class="${changed ? 'hot' : ''}"><td>0x${a.toString(16).toUpperCase()}</td><td>${bytes.join(' ')}</td><td>${showValue(v)}</td>${pointed ? `<td>${who}</td>` : ''}</tr>`;
+    }).join('') + '</table>';
+  }
+
+  function render() {
+    const m = sim.machine;
+    const t = sim.trace;
+    if (!sim.editing) renderListing(t);
+    const last = m && m.history[m.history.length - 1];
+    $$('button', regsBox).forEach(b => {
+      const r = +b.dataset.r;
+      const v = m ? m.get(r) : r === 28 ? LEG.SP_INIT : U64(BigInt(sim.init.regs[regName(r)] || 0));
+      b.lastElementChild.textContent = showValue(v);
+      b.lastElementChild.title = hex64(v) + ' = ' + S64(v);
+      b.classList.toggle('nz', v !== 0n);
+      b.classList.toggle('changed', !!last && last.regs[r] !== m.regs[r]);
+    });
+    const f = m ? m.flags : { N: false, Z: false, C: false, V: false };
+    $('flags').innerHTML = ['N', 'Z', 'C', 'V'].map(k => `<span class="${f[k] ? 'set' : ''}">${k} ${+f[k]}</span>`).join('');
+    dp.render(t, sim.phase);
+    $('sim-narration').innerHTML = t ? narration(t, sim.phase) : 'Press Step to run the first instruction.';
+    const ins = t ? t.ins : sim.program[0];
+    $('sim-fields').innerHTML = ins ? fieldStrip(ins) : '';
+    $('sim-fields-title').textContent = ins ? `Machine code of ${ins.text}: ${hex32(ins.word)}` : 'Machine code';
+    renderMemory();
+    const status = $('status');
+    if (!m) status.textContent = '';
+    else if (m.error) status.innerHTML = `<span style="color:var(--bad)">Stopped at line ${m.error.line + 1}: ${esc(m.error.msg)}</span>`;
+    else if (m.done) status.textContent = `Finished after ${m.steps} instruction${m.steps === 1 ? '' : 's'}.`;
+    else status.textContent = `${m.steps} executed. Next: ${sim.program[m.index].text}`;
+    $('b-step').disabled = !!m && !sim.editing && m.done;
+    $('b-back').disabled = !m || !m.history.length || sim.editing;
+    $('b-reset').disabled = !m || sim.editing;
+  }
+
+  const select = $('example');
+  select.innerHTML = '<option value="">Load an example…</option>' + Object.entries(Object.entries(EXAMPLES).reduce((g, [id, e]) => { (g[e.group] = g[e.group] || []).push(`<option value="${id}">${esc(e.name)}</option>`); return g; }, {}))
+    .map(([g, opts]) => `<optgroup label="${g}">${opts.join('')}</optgroup>`).join('');
+  select.addEventListener('change', () => load(select.value));
+  $('b-step').addEventListener('click', () => { stopRun(); step(); });
+  $('b-back').addEventListener('click', back);
+  $('b-run').addEventListener('click', run);
+  $('b-reset').addEventListener('click', reset);
+  $('b-edit').addEventListener('click', () => { stopRun(); setEditing(true); render(); $('code').focus(); });
+  $('b-radix').addEventListener('click', () => { sim.hex = !sim.hex; $('b-radix').textContent = sim.hex ? 'Decimal' : 'Hex'; render(); });
+  $('code').addEventListener('input', () => { sim.machine = null; sim.program = []; sim.trace = null; $('errors').hidden = true; save(); render(); });
+  $('code').addEventListener('keydown', e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); step(); } });
+
+  function save() {
+    try { localStorage.setItem('legv8lab', JSON.stringify({ code: $('code').value, init: sim.init })); } catch (e) { /* storage can be unavailable */ }
+  }
+
+  /* ================================================================ week 2 */
+  const bits = { a: 0, b: 0, s1: 1, s0: 0, d: [0, 1, 1, 0] };
+  function gateSVG(type, a, b, out) {
+    const on = v => (v ? 'var(--trace)' : 'var(--wire)');
+    const inputs = type === 'NOT' ? `<path d="M6 24H36" stroke="${on(a)}"/>` : `<path d="M6 15H40" stroke="${on(a)}"/><path d="M6 33H40" stroke="${on(b)}"/>`;
+    let body = '<path d="M34 6H52a18 18 0 0 1 0 36H34z"/>', tip = 70;
+    if (type === 'OR' || type === 'NOR' || type === 'XOR') { body = '<path d="M32 6q14 18 0 36q30 0 42-18q-12-18-42-18z"/>' + (type === 'XOR' ? '<path fill="none" d="M26 6q14 18 0 36"/>' : ''); tip = 74; }
+    if (type === 'NOT') { body = '<path d="M34 8L68 24L34 40z"/>'; tip = 68; }
+    const bubble = type === 'NAND' || type === 'NOR' || type === 'NOT';
+    return `<svg viewBox="0 0 112 48" aria-hidden="true"><g stroke-width="2.2" fill="none">${inputs}<path d="M${bubble ? tip + 8 : tip} 24H106" stroke="${on(out)}"/></g><g stroke="var(--ink)" stroke-width="2" fill="var(--part)">${body}${bubble ? `<circle cx="${tip + 4}" cy="24" r="4"/>` : ''}</g></svg>`;
+  }
+  const lamp = v => `<span class="lamp${v ? ' on' : ''}"></span>`;
+  const setToggle = (btn, v) => { btn.textContent = v; btn.setAttribute('aria-pressed', String(!!v)); };
+  function renderGates() {
+    const { a, b } = bits;
+    $('gates').innerHTML = [['AND', a & b], ['OR', a | b], ['NOT', 1 - a, 'NOT A'], ['XOR', a ^ b], ['NAND', 1 - (a & b)], ['NOR', 1 - (a | b)]]
+      .map(([t, out, name]) => `<div class="gate-card">${gateSVG(t, a, b, out)}<b>${name || t}</b> ${lamp(out)} <span class="mono">${out}</span></div>`).join('');
+    setToggle($('g-a'), a); setToggle($('g-b'), b);
+    const sel = 2 * bits.s1 + bits.s0;
+    setToggle($('s1'), bits.s1); setToggle($('s0'), bits.s0);
+    $$('#mux-in button').forEach((btn, i) => { setToggle(btn, bits.d[i]); btn.style.outline = i === sel ? '3px solid var(--ctl)' : ''; });
+    $('mux-out').innerHTML = `Select ${bits.s1}${bits.s0} picks D${sel}, so Y = <b>${bits.d[sel]}</b> ${lamp(bits.d[sel])}`;
+    $('dec-out').innerHTML = [0, 1, 2, 3].map(i => `<span class="mono">Y${i} ${lamp(i === sel)}</span>`).join('');
+  }
+  $('mux-in').innerHTML = [0, 1, 2, 3].map(i => `<label>D${i} <button class="toggle" data-d="${i}">0</button></label>`).join('');
+  $('mux-in').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { bits.d[+b.dataset.d] ^= 1; renderGates(); } });
+  for (const [id, key] of [['g-a', 'a'], ['g-b', 'b'], ['s1', 's1'], ['s0', 's0']]) $(id).addEventListener('click', () => { bits[key] ^= 1; renderGates(); });
+
+  let subtract = false;
+  function renderAdder() {
+    const clamp = v => Math.max(-128, Math.min(255, Math.trunc(+v || 0)));
+    const a = clamp($('add-a').value) & 255, b = clamp($('add-b').value) & 255;
+    const used = subtract ? b ^ 255 : b;
+    const carry = [subtract ? 1 : 0], sum = [];
+    for (let i = 0; i < 8; i++) {
+      const x = (a >> i) & 1, y = (used >> i) & 1, c = carry[i];
+      sum[i] = x ^ y ^ c;
+      carry[i + 1] = (x & y) | (c & (x ^ y));
+    }
+    const r = sum.reduce((acc, bit, i) => acc | (bit << i), 0);
+    const row = (name, vals) => `<tr><th>${name}</th>${vals.map((v, k) => `<td${k === 4 ? ' class="nib"' : ''}><span class="bit${v ? ' on' : ''}">${v}</span></td>`).join('')}</tr>`;
+    const msb = n => [7, 6, 5, 4, 3, 2, 1, 0].map(i => (n >> i) & 1);
+    $('add-grid').innerHTML = row('Carry in', [7, 6, 5, 4, 3, 2, 1, 0].map(i => carry[i])) + row('A', msb(a)) + row(subtract ? 'NOT B' : 'B', msb(used)) + row(subtract ? 'A − B' : 'A + B', sum.slice().reverse());
+    const flags = { N: sum[7], Z: r === 0 ? 1 : 0, C: carry[8], V: carry[7] ^ carry[8] };
+    $('add-flags').innerHTML = Object.entries(flags).map(([k, v]) => `<span class="${v ? 'set' : ''}">${k} ${v}</span>`).join('');
+    const s = n => (n > 127 ? n - 256 : n);
+    const op = subtract ? '−' : '+';
+    const unsignedBad = subtract ? !flags.C : flags.C;
+    $('add-text').innerHTML = `Unsigned: ${a} ${op} ${b} → <b>${r}</b>${unsignedBad ? (subtract ? ' (borrow: the true answer is below 0)' : ' (carry out: the true answer is above 255)') : ''}<br>Signed: ${s(a)} ${op} ${s(b)} → <b>${s(r)}</b>${flags.V ? ' (overflow: does not fit in −128…127)' : ''}`;
+    $('add-op').setAttribute('aria-pressed', String(subtract));
+  }
+  $('add-a').addEventListener('input', renderAdder);
+  $('add-b').addEventListener('input', renderAdder);
+  $('add-op').addEventListener('click', () => { subtract = !subtract; renderAdder(); });
+
+  const rf = { regs: [5, 0, 17, 99], we: true };
+  function renderRF() {
+    const w = $('rf-w').selectedIndex, a = $('rf-a').selectedIndex, b = $('rf-b').selectedIndex;
+    $('rf-regs').innerHTML = rf.regs.map((v, i) => `<div class="cell${rf.we && i === w ? ' hot' : ''}"><small>R${i}${rf.we && i === w ? ' · load' : ''}</small>${v}</div>`).join('');
+    $('rf-we').textContent = `RegWrite ${+rf.we}`;
+    $('rf-we').setAttribute('aria-pressed', String(rf.we));
+    $('rf-text').innerHTML = `Port 1 shows R${a} = <b>${rf.regs[a]}</b>, port 2 shows R${b} = <b>${rf.regs[b]}</b>. Reading needs no clock. ` +
+      (rf.we ? `The decoder enables R${w} only, so it takes the data at the next clock tick.` : 'With RegWrite = 0 a clock tick changes nothing.');
+  }
+  ['rf-w', 'rf-a', 'rf-b'].forEach(id => $(id).addEventListener('change', renderRF));
+  $('rf-we').addEventListener('click', () => { rf.we = !rf.we; renderRF(); });
+  $('rf-clk').addEventListener('click', () => { if (rf.we) rf.regs[$('rf-w').selectedIndex] = Math.max(0, Math.min(255, Math.trunc(+$('rf-d').value || 0))); renderRF(); });
+
+  /* ================================================================ week 3 */
+  $('regmap').innerHTML = Array.from({ length: 32 }, (_, r) => {
+    const cls = r <= 7 ? 'r-arg' : r === 16 || r === 17 || r >= 28 ? 'r-spc' : r >= 19 ? 'r-sav' : 'r-tmp';
+    const name = r === 16 ? 'IP0' : r === 17 ? 'IP1' : regName(r);
+    return `<span class="${cls}" title="register ${r}">${name}</span>`;
+  }).join('');
+  function renderArray() {
+    const i = +$('arr-i').value, off = 8 * i;
+    $('arr-n').textContent = `i = ${i}, offset = 8 × ${i} = ${off}`;
+    $('arr-cells').innerHTML = [i - 1, i, i + 1].filter(k => k >= 0).map(k => `<div class="cell${k === i ? ' hot' : ''}"><small>A[${k}]</small>X22 + ${8 * k}</div>`).join('');
+    $('arr-code').textContent = off <= 255 ? `LDUR X9, [X22, #${off}]      // X9 = A[${i}]` : `ADDI X10, X22, #${off}\nLDUR X9, [X10, #0]        // X9 = A[${i}]`;
+    $('arr-note').textContent = off <= 255 ? 'The base register holds the address of A[0]; the offset picks the element.' : `The offset field is 9 signed bits (−256 to 255). ${off} does not fit, so add it to the base first.`;
+  }
+  $('arr-i').addEventListener('input', renderArray);
+
+  /* ================================================================ weeks 4 and 5 */
+  const parse64 = id => { const v = LEG.parseImm($(id).value); $(id).style.borderColor = v === null ? 'var(--bad)' : ''; return v === null ? null : U64(v); };
+  function renderBits() {
+    const op = $('bit-op').value, a = parse64('bit-a'), b = parse64('bit-b');
+    const two = op === 'AND' || op === 'ORR' || op === 'EOR', shifting = op === 'LSL' || op === 'LSR';
+    $('bit-b').closest('label').hidden = !two;
+    $('bit-sh').closest('label').hidden = !shifting;
+    if (a === null || b === null) { $('bit-text').textContent = 'Type a number such as 0xDC0 or 25.'; return; }
+    const sh = BigInt(Math.max(0, Math.min(63, Math.trunc(+$('bit-sh').value || 0))));
+    const r = op === 'AND' ? a & b : op === 'ORR' ? a | b : op === 'EOR' ? a ^ b : op === 'NOT' ? U64(~a) : op === 'LSL' ? U64(a << sh) : a >> sh;
+    const order = Array.from({ length: 16 }, (_, k) => 15 - k);
+    const row = (name, v, edit) => `<tr><th>${name}</th>${order.map(i => {
+      const bit = Number((v >> BigInt(i)) & 1n);
+      return `<td${i % 4 === 3 && i !== 15 ? ' class="nib"' : ''}>${edit ? `<button class="bit${bit ? ' on' : ''}" data-v="${edit}" data-i="${i}" aria-label="${name} bit ${i}">${bit}</button>` : `<span class="bit${bit ? ' on' : ''}">${bit}</span>`}</td>`;
+    }).join('')}</tr>`;
+    $('bit-grid').innerHTML = `<tr><th>bit</th>${order.map(i => `<td${i % 4 === 3 && i !== 15 ? ' class="nib"' : ''}>${i}</td>`).join('')}</tr>` +
+      row('X10', a, 'bit-a') + (two ? row('X11', b, 'bit-b') : '') + row('result', r);
+    const text = op === 'NOT' ? 'NOT X10 (EOR with all ones)' : shifting ? `${op} X10 by ${sh}` : `X10 ${op} X11`;
+    $('bit-text').textContent = `${text} = ${hex64(r)}`;
+  }
+  $('bit-grid').addEventListener('click', e => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    const v = parse64(b.dataset.v);
+    $(b.dataset.v).value = '0x' + (v ^ (1n << BigInt(b.dataset.i))).toString(16).toUpperCase();
+    renderBits();
+  });
+  ['bit-a', 'bit-b', 'bit-sh'].forEach(id => $(id).addEventListener('input', renderBits));
+  $('bit-op').addEventListener('change', renderBits);
+
+  const CONDITIONS = [['EQ', 'a = b', 'Z = 1'], ['NE', 'a ≠ b', 'Z = 0'], ['LT', 'a < b, signed', 'N ≠ V'], ['LE', 'a ≤ b, signed', 'Z = 1 or N ≠ V'], ['GT', 'a > b, signed', 'Z = 0 and N = V'], ['GE', 'a ≥ b, signed', 'N = V'],
+    ['LO', 'a < b, unsigned', 'C = 0'], ['LS', 'a ≤ b, unsigned', 'C = 0 or Z = 1'], ['HI', 'a > b, unsigned', 'C = 1 and Z = 0'], ['HS', 'a ≥ b, unsigned', 'C = 1'], ['MI', 'result is negative', 'N = 1'], ['PL', 'result is 0 or positive', 'N = 0'], ['VS', 'signed overflow', 'V = 1'], ['VC', 'no overflow', 'V = 0']];
+  function renderCC() {
+    const a = parse64('cc-a'), b = parse64('cc-b');
+    if (a === null || b === null) { $('cc-text').textContent = 'Type two numbers. Negative numbers and hex are allowed.'; return; }
+    const r = U64(a - b), f = LEG.subFlags(a, b, r);
+    $('cc-flags').innerHTML = ['N', 'Z', 'C', 'V'].map(k => `<span class="${f[k] ? 'set' : ''}">${k} ${+f[k]}</span>`).join('');
+    $('cc-text').innerHTML = `a − b = <code>${hex64(r)}</code>. Read as signed: a = ${S64(a)}, b = ${S64(b)}. Read as unsigned: a = ${a}, b = ${b}.`;
+    $('cc-table').innerHTML = '<tr><th>Branch</th><th>Means</th><th>Flag test</th><th>Result</th></tr>' + CONDITIONS.map(([c, m, test]) => {
+      const taken = LEG.condHolds(LEG.CONDS.indexOf(c), f);
+      return `<tr class="${taken ? 'hot' : ''}"><td class="mono">B.${c}</td><td>${esc(m)}</td><td class="mono">${test}</td><td>${taken ? '✓ taken' : 'not taken'}</td></tr>`;
+    }).join('');
+  }
+  ['cc-a', 'cc-b'].forEach(id => $(id).addEventListener('input', renderCC));
+
+  /* ================================================================ week 6 */
+  const leaf = LEG.assemble(LEAF);
+  const lm = new LEG.Machine(leaf.program, EXAMPLES['w6-leaf'].init);
+  let lastLeaf = [];
+  function renderLeaf() {
+    const names = new Map();
+    for (const [n, i] of leaf.labels) names.set(i, n + ': ');
+    const t = lastLeaf[lastLeaf.length - 1];
+    $('st-code').innerHTML = leaf.program.map((ins, i) => `<div class="${i === lm.index && !lm.done ? 'next' : t && i === t.index ? 'done' : ''}" style="grid-template-columns:58px 1fr"><span>0x${(LEG.TEXT_BASE + 4n * BigInt(i)).toString(16)}</span><span><em>${names.get(i) || ''}</em>${ins.text}</span></div>`).join('');
+    const sp = lm.regs[28], top = LEG.SP_INIT;
+    const labels = ['SP before the call', 'saved X10', 'saved X9', 'saved X19'];
+    $('st-stack').innerHTML = [0n, 8n, 16n, 24n].map((d, k) => {
+      const a = top - d;
+      const written = k > 0 && lm.mem.has(a);
+      const used = k > 0 && a >= sp;
+      return `<div class="slot${used ? ' used' : ''}"><span>0x${a.toString(16).toUpperCase()}</span><span>${k === 0 ? labels[0] : written ? `${short(lm.read(a, 8))}  (${labels[k]}${used ? '' : ', old'})` : 'empty'}</span><span class="sp">${sp === a ? '← SP' : ''}</span></div>`;
+    }).join('');
+    const prev = lm.history[lm.history.length - 1];
+    $('st-regs').innerHTML = [0, 1, 2, 3, 9, 10, 19, 28, 30].map(r => `<div class="cell${prev && prev.regs[r] !== lm.regs[r] ? ' hot' : ''}"><small>${regName(r)}</small>${short(lm.regs[r])}</div>`).join('');
+    $('st-text').textContent = lm.done ? `Returned. X0 = ${short(lm.regs[0])}, and X9, X10, X19 have their old values again.` : t ? `${t.ins.text}: ${LEG.describe(t)}` : 'X9, X10 and X19 start as 111, 222 and 333. The procedure must give them back unchanged.';
+    $('st-step').disabled = lm.done;
+    $('st-back').disabled = !lm.history.length;
+  }
+  $('st-step').addEventListener('click', () => { const t = lm.step(); if (t) lastLeaf.push(t); renderLeaf(); });
+  $('st-back').addEventListener('click', () => { if (lm.back()) lastLeaf.pop(); renderLeaf(); });
+  $('st-reset').addEventListener('click', () => { lm.reset(); lastLeaf = []; renderLeaf(); });
+
+  /* ================================================================ week 8 */
+  function renderEncode() {
+    const a = LEG.assemble($('enc-in').value);
+    const ins = a.program[0];
+    if (a.errors.length || !ins) {
+      $('enc-fields').innerHTML = ''; $('enc-hex').textContent = '';
+      $('enc-msg').textContent = a.errors.length ? a.errors[0].msg + (/label/.test(a.errors[0].msg) ? ' For one line, write the offset as a number, such as #3.' : '') : 'Type one instruction.';
+      return;
+    }
+    $('enc-fields').innerHTML = fieldStrip(ins);
+    $('enc-hex').textContent = hex32(ins.word);
+    $('enc-msg').textContent = `${ins.f}-format.`;
+  }
+  function renderDecode() {
+    const raw = $('dec-in').value.replace(/[\s_]/g, '');
+    let w = null;
+    if (/^[01]{32}$/.test(raw)) w = parseInt(raw, 2);
+    else if (/^(0x)?[0-9a-f]{1,8}$/i.test(raw)) w = parseInt(raw.replace(/^0x/i, ''), 16);
+    const ins = w === null ? null : LEG.decode(w);
+    $('dec-fields').innerHTML = ins ? fieldStrip(ins) : '';
+    $('dec-text').textContent = ins ? ins.text : w === null ? 'Type hex or 32 bits.' : 'No LEGv8 instruction has these opcode bits.';
+  }
+  $('enc-in').addEventListener('input', renderEncode);
+  $('dec-in').addEventListener('input', renderDecode);
+
+  /* ================================================================ weeks 9 to 11 */
+  const base = { X0: 100, X1: 9, X2: 7, X3: 5 };
+  const heapRegs = { X0: 100, X1: 9, X2: HEAP, X3: 5 };
+  const PICK = [
+    ['ADD X1, X2, X3', base], ['SUB X1, X2, X3', base], ['AND X1, X2, X3', base], ['ORR X1, X2, X3', base], ['ADDI X1, X2, #10', base],
+    ['LDUR X1, [X2, #8]', heapRegs, { '0x10000008': 42 }], ['STUR X1, [X2, #8]', heapRegs], ['CBZ X1, #3', { X0: 100, X1: 0 }], ['CBZ X1, #3', { X0: 100, X1: 5 }], ['B #3', { X0: 100 }]
+  ].map(([text, regs, mem]) => ({ text, init: { regs, mem: mem || {} } }));
+  const pickName = p => p.text + (p.text.startsWith('CBZ') ? ` (X1 = ${p.init.regs.X1})` : '');
+  const dp2 = Datapath.create($('dp-dp'));
+  let phase2 = 0;
+  phaseBar($('dp-phases'), () => phase2, p => { phase2 = p; renderPick(); });
+  $('dp-pick').innerHTML = PICK.map((p, i) => `<option value="${i}">${pickName(p)}</option>`).join('');
+
+  function programFor(p) { return LEG.assemble(`${p.text}\nADD XZR, XZR, XZR\nADD XZR, XZR, XZR\nADD XZR, XZR, XZR`).program; }
+
+  /* A model of the hardware itself: it only obeys the control signals, so a broken wire shows its real effect. */
+  function hardware(p, stuck) {
+    const program = programFor(p), ins = program[0];
+    const m = new LEG.Machine(program, p.init);
+    const sig = LEG.controlSignals(ins);
+    if (stuck) sig[stuck] = 0;
+    const w = ins.word;
+    const rd1 = m.get((w >>> 5) & 31), rd2 = m.get(sig.Reg2Loc === 1 ? w & 31 : (w >>> 16) & 31);
+    const imm = BigInt(ins.imm);
+    const b = sig.ALUSrc === 1 ? U64(imm) : rd2;
+    const kind = ins.mn.replace(/I$/, '');
+    const alu = sig.ALUOp === '01' ? b : sig.ALUOp !== '10' ? U64(rd1 + b) : kind === 'SUB' ? U64(rd1 - b) : kind === 'AND' ? rd1 & b : kind === 'ORR' ? rd1 | b : U64(rd1 + b);
+    const memData = sig.MemRead === 1 ? m.read(alu, 8) : null;
+    const wd = sig.MemtoReg === 1 ? memData : alu;
+    const out = [];
+    if (sig.MemWrite === 1) out.push(`memory[${short(alu)}] = ${short(rd2)}`);
+    if (sig.RegWrite === 1) out.push(`${regName(w & 31)} = ${wd === null ? 'unknown (memory was not read)' : short(wd)}`);
+    const jump = sig.Uncondbranch === 1 || (sig.Branch === 1 && alu === 0n);
+    out.push(`next PC = ${short(jump ? m.pc + 4n * imm : m.pc + 4n)}`);
+    return out;
+  }
+  function renderFault() {
+    const p = PICK[$('dp-pick').selectedIndex], stuck = $('fault').value;
+    const good = hardware(p), bad = stuck ? hardware(p, stuck) : good;
+    const same = good.join() === bad.join();
+    let html = `<div class="scroll"><table><tr><th></th><th>Good chip</th><th>${stuck ? stuck + ' stuck at 0' : 'No fault'}</th></tr><tr${same ? '' : ' class="hot"'}><th>${pickName(p)}</th><td class="mono">${good.join('<br>')}</td><td class="mono">${bad.join('<br>')}</td></tr></table></div>`;
+    if (stuck) {
+      const fails = PICK.filter(x => hardware(x).join() !== hardware(x, stuck).join()).map(pickName);
+      html += `<p style="margin-top:8px"><b>${same ? 'This instruction still works.' : 'This instruction fails.'}</b> In this list, ${stuck} stuck at 0 breaks: ${fails.length ? fails.join(', ') : 'nothing'}.</p>`;
+    }
+    $('fault-out').innerHTML = html;
+  }
+  const CTL_COLS = ['Reg2Loc', 'ALUSrc', 'MemtoReg', 'RegWrite', 'MemRead', 'MemWrite', 'Branch', 'ALUOp1', 'ALUOp0'];
+  const CTL_ROWS = [['R-format', '000100010'], ['LDUR', 'X11110000'], ['STUR', '11X001000'], ['CBZ', '10X000101']];
+  const ALU_ROWS = [['LDUR', '00', 'X', 'add', '0010'], ['STUR', '00', 'X', 'add', '0010'], ['CBZ', '01', 'X', 'pass input b', '0111'], ['ADD', '10', '10001011000', 'add', '0010'], ['SUB', '10', '11001011000', 'subtract', '0110'], ['AND', '10', '10001010000', 'AND', '0000'], ['ORR', '10', '10101010000', 'OR', '0001']];
+  function renderPick() {
+    const p = PICK[$('dp-pick').selectedIndex];
+    const m = new LEG.Machine(programFor(p), p.init);
+    const t = m.step();
+    dp2.render(t, phase2);
+    $('dp-narration').innerHTML = narration(t, phase2);
+    const used = { 'ADD X1, X2, X3': ['X2', 'X3'], 'SUB X1, X2, X3': ['X2', 'X3'], 'AND X1, X2, X3': ['X2', 'X3'], 'ORR X1, X2, X3': ['X2', 'X3'], 'ADDI X1, X2, #10': ['X2'], 'LDUR X1, [X2, #8]': ['X2'], 'STUR X1, [X2, #8]': ['X1', 'X2'], 'CBZ X1, #3': ['X1'], 'B #3': [] }[p.text];
+    $('dp-start').textContent = used.length ? 'Start: ' + used.map(r => `${r} = ${short(BigInt(p.init.regs[r]))}`).join(', ') + (p.init.mem['0x10000008'] ? ', memory[X2 + 8] = 42' : '') : '';
+    const mn = t.ins.mn;
+    const row = mn === 'LDUR' || mn === 'STUR' || mn === 'CBZ' ? mn : t.ins.f === 'R' ? 'R-format' : '';
+    const hot = n => (n === row ? ' hot' : '');
+    $('ctl-table').innerHTML = `<tr><th>Signal</th>${CTL_ROWS.map(([n]) => `<th class="${hot(n)}">${n}</th>`).join('')}</tr>` +
+      CTL_COLS.map((signal, i) => `<tr><td>${signal}</td>${CTL_ROWS.map(([n, v]) => `<td class="num${hot(n)}">${v[i]}</td>`).join('')}</tr>`).join('');
+    $('alu-table').innerHTML = '<tr><th>Instr.</th><th>ALUOp</th><th>Opcode field</th><th>ALU does</th><th>Control</th></tr>' +
+      ALU_ROWS.map(r => `<tr class="${r[0] === mn.replace(/I$/, '') ? 'hot' : ''}"><td>${r[0]}</td><td class="num">${r[1]}</td><td class="mono">${r[2]}</td><td>${r[3]}</td><td class="num">${r[4]}</td></tr>`).join('');
+    renderFault();
+  }
+  $('dp-pick').addEventListener('change', renderPick);
+  $('fault').addEventListener('change', renderFault);
+
+  /* ================================================================ sheets and buttons */
+  $$('[data-fields]').forEach(box => { box.innerHTML = fieldStrip(LEG.assemble(box.dataset.fields).program[0]); box.setAttribute('aria-label', box.dataset.fields); });
+  $$('[data-fields]').forEach(box => box.insertAdjacentHTML('beforebegin', `<div class="mono" style="font-size:13px">${box.dataset.fields} = ${hex32(LEG.assemble(box.dataset.fields).program[0].word)}</div>`));
+  document.addEventListener('click', e => {
+    const runBtn = e.target.closest('[data-run]');
+    if (runBtn) { load(runBtn.dataset.run, true); return; }
+    const go = e.target.closest('[data-goto]');
+    if (go) { goto(go.dataset.goto); return; }
+    const open = e.target.closest('[data-open]');
+    if (open) {
+      const all = $$('#view-' + open.dataset.open + ' details');
+      const opening = all.some(d => !d.open);
+      all.forEach(d => { d.open = opening; });
+      open.textContent = opening ? 'Close all answers' : 'Open all answers';
+    }
+  });
+
+  /* ================================================================ start */
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem('legv8lab') || 'null'); } catch (e) { saved = null; }
+  renderGates(); renderAdder(); renderRF(); renderArray(); renderBits(); renderCC(); renderLeaf(); renderEncode(); renderDecode(); renderPick();
+  if (saved && typeof saved.code === 'string' && saved.code.trim()) {
+    $('code').value = saved.code;
+    sim.init = { regs: (saved.init && saved.init.regs) || {}, mem: (saved.init && saved.init.mem) || {} };
+    if (assemble()) step();
+  } else load('w3-array');
+  show();
+})();
+
+</script>
+</body>
+</html>
